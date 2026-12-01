@@ -78,6 +78,7 @@ def site_context(request: Request, domain: str) -> dict | None:
         "doc": Doc.from_dict(db.loads(version["items"])) if version else None,
         "spec_errors": validate(version["content"]) if version else [],
         "owner": sites.is_owner(ctx, site, token), "token": token,
+        "review": ctx.settings.review_before_publish,
         "runs": db.q(ctx.conn, "SELECT * FROM runs WHERE site_id=? ORDER BY id DESC LIMIT 20", site["id"]),
         "changes": diff_context(request, site) if version else None,
         "versions_by_id": version_summaries(request, site["id"]),

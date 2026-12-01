@@ -62,7 +62,7 @@ async def test_unreachable_never_raises(make_ctx):
 
 def test_install_card_only_once_published_and_check_button_renders_result(tmp_path):
     pages = acme()
-    with client_for(tmp_path, pages=pages) as c:
+    with client_for(tmp_path, pages=pages, review_before_publish=True) as c:
         token = token_of(c.post("/api/sites", json={"url": "acme.test"}))
         wait_for_run(c, "acme.test")
         assert "vercel.json" not in c.get("/sites/acme.test").text  # draft: nothing to point at yet

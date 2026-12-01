@@ -11,7 +11,7 @@ def new_site(ctx, url="https://acme.test/"):
 
 
 async def test_first_run_creates_v1_draft(make_ctx):
-    ctx = make_ctx(acme())
+    ctx = make_ctx(acme(), review_before_publish=True)
     site, token = new_site(ctx)
     assert token and len(token) >= 30
     run_id = await run_check(ctx, site["id"], "submit")

@@ -25,7 +25,7 @@
       {% else %}<a class="btn" href="/sites/{{ site.domain }}/manage">Edit</a>{% endif %}
       <form method="post" action="/sites/{{ site.domain }}/crawl"><button class="btn" {{ 'disabled' if site.status == 'running' }}
         title="A full live re-crawl, right now">Crawl now</button></form>
-      {% if not site.published_at and version %}
+      {% if review and not site.published_at and version %}
       <form method="post" action="/sites/{{ site.domain }}/publish"><button class="btn primary">Publish</button></form>
       {% endif %}
     </div>
@@ -35,7 +35,7 @@
 
 {% if new_manage_url %}
 <div class="notice">
-  <b>Save your private manage link.</b> It's the only way to publish, edit, or re-crawl this site — there are no accounts.
+  <b>Save your private manage link.</b> It's how you edit this site's file or re-crawl it — there are no accounts.
   <div class="copyable" style="margin-top:8px"><code id="manage-url">{{ new_manage_url }}</code>
     <button class="btn small" type="button" data-copy="#manage-url">Copy</button></div>
 </div>

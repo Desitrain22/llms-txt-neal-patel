@@ -24,9 +24,10 @@ Try it in about two minutes:
   Company · Optional*. Every file is checked against the spec's structure. ([D2](DECISIONS.md#d2-key-page-selection-rules-based-and-utility-first-no-llm-in-the-core-path))
 - **Hosted URL.** `/s/{domain}/llms.txt` serves the latest published version as `text/plain`. An install card gives
   copy-ready snippets for Vercel, Netlify, Cloudflare and nginx, and a live **Check connection** button. ([D1](DECISIONS.md#d1-users-and-update-model-profound-hosts-and-owns-everything-option-c))
-- **Review once, then automatic.** The first crawl produces a draft, and the owner publishes it. There are no
-  accounts: the owner edits through a private manage link, where they can rename, describe, move, hide and
-  drag-to-reorder items. Edits are re-applied on every re-crawl.
+- **Live immediately, editable.** The first crawl publishes straight away. There are no accounts: the owner edits
+  through a private manage link (or, in open mode, anyone can), and can rename, describe, move, hide and
+  drag-to-reorder items. Edits are re-applied on every re-crawl. A review-before-publish step is available behind
+  `REVIEW_BEFORE_PUBLISH`.
   ([D3](DECISIONS.md#d3-ownership-of-the-file-review-once-then-automatic-option-b))
 - **Scheduled monitoring.** Published sites are re-checked every 24 h by default. A cheap fingerprint (robots.txt,
   sitemap and nav links) skips the full crawl when nothing structural has moved. A **safety guard** holds any update
@@ -65,7 +66,7 @@ uvicorn app.main:app --reload
 ```
 
 Open <http://localhost:8000>, paste a URL and press **Generate llms.txt**. The redirect after submitting carries
-your private manage link: save it, because it is the only way to publish, edit or re-crawl that site.
+your private manage link: save it, because it is how you edit or re-crawl that site.
 
 **Try the demo site locally.** The demo (`/demo/acme/`) is served by this same app on `localhost`. The SSRF guard
 refuses loopback and private addresses, so locally you have to allow them:
@@ -76,7 +77,7 @@ ALLOW_PRIVATE_HOSTS=true uvicorn app.main:app --reload
 ```
 
 Then open <http://localhost:8000/demo/acme/>, click **Generate llms.txt for this site** (it pre-fills the form),
-submit, and **Publish** once the crawl finishes. Click **Advance to next revision** on the demo site, then
+submit, and wait for the crawl to finish (it publishes automatically). Click **Advance to next revision** on the demo site, then
 **Crawl now**, and you get v2 with its diff. The demo has the
 install redirect in place, so **Check connection** shows ✓. Never enable `ALLOW_PRIVATE_HOSTS` on a public
 deployment. In production the demo is crawled through its public URL, so it doesn't need the flag.
@@ -123,6 +124,7 @@ All settings are environment variables, and all are optional. They are read once
 | `ANTHROPIC_API_KEY` | unset | Enables the agent test (D7). Everything else works without it. |
 | `AGENT_TEST_MODEL` | `claude-opus-5-5` | Model used by the agent test. |
 | `ALLOW_PRIVATE_HOSTS` | `false` | Turns off the SSRF guard's private-address and port checks. **For the local demo and tests only.** |
+| `REVIEW_BEFORE_PUBLISH` | `false` | `true` = the first version is a draft (404 at the hosted URL) until the owner clicks **Publish**. Off: live immediately. |
 | `OWNER_TOKENS` | `true` | Private manage links gate publish, edit, Crawl now and the agent test. `false` = **open mode**: anyone can do them, and no manage link is shown. |
 
 ### Feature flags
@@ -131,6 +133,7 @@ There is no separate flag service. The toggles are these environment variables, 
 
 | Flag | Off / on | Why it's a flag |
 |---|---|---|
+| `REVIEW_BEFORE_PUBLISH` | live immediately (default) / draft + Publish button | A review gate is heavier than most owners want; it's available for teams that need sign-off. |
 | `OWNER_TOKENS` | open mode / private manage links (default) | Ownership is our design call (D3), not part of the original brief. Open mode suits demos and trusted internal use. |
 | `RENDER_ENABLED` | never start Chromium / headless fallback (default) | Chromium needs about 300 MB; it can be turned off on small hosts. |
 | `RENDER_MODE_DEFAULT` | `auto` (default) / `always` | The default for sites that don't choose. Each site can also be toggled on its manage page. |
@@ -182,7 +185,8 @@ flowchart LR
    then og:description, then the first paragraph, then a template), applies the owner's saved edits, renders the
    markdown and validates it against the spec. This becomes version 1, the baseline for every later diff.
    ([D2](DECISIONS.md#d2-key-page-selection-rules-based-and-utility-first-no-llm-in-the-core-path))
-4. **Publish.** The owner publishes, and `/s/{domain}/llms.txt` goes live and is scheduled for monitoring. The
+4. **Publish.** v1 goes live at `/s/{domain}/llms.txt` as soon as it exists, and the site is scheduled for
+   monitoring. With `REVIEW_BEFORE_PUBLISH=true` it stays a draft until the owner clicks **Publish**. The
    install card gives the owner one redirect or rewrite to add, and **Check connection** fetches
    `https://{domain}/llms.txt` to confirm it now serves our file.
    ([D1](DECISIONS.md#d1-users-and-update-model-profound-hosts-and-owns-everything-option-c))
@@ -215,7 +219,7 @@ TOKEN=...   # the token= part of manage_url
 curl -s $BASE/api/sites/example.com
 curl -s $BASE/api/sites/example.com/runs          # sweep history; /runs/{id} adds live progress and the log
 
-# Publish the draft (owner)
+# Publish a draft (only needed with REVIEW_BEFORE_PUBLISH=true)
 curl -s -X POST $BASE/api/sites/example.com/publish -H "Authorization: Bearer $TOKEN"
 
 # Crawl now (owner): 202 {run_id}; 409 with the active run_id if one is running; 429 if pressed too often
@@ -238,7 +242,7 @@ curl -s "$BASE/api/sites/example.com/diff?from=original&to=latest"
 curl -s $BASE/api/sites/example.com/versions       # /versions/{n} returns content + structured items
 curl -s $BASE/api/sites/example.com/connection     # {connected, url, status, reason}
 
-# The hosted file agents fetch (404 until published)
+# The hosted file agents fetch
 curl -s $BASE/s/example.com/llms.txt
 ```
 
@@ -265,7 +269,7 @@ restart-on-failure and one replica.
    against a database it can't share, and the in-memory rate limits would split. Scaling out means Postgres plus a
    separate worker (see below).
 6. **Deploy.** Railway waits for `GET /healthz` to return 200 before routing traffic. To check it works, open the
-   URL, go to *Demo site → Generate llms.txt for this site*, submit, **Publish**, and **Check connection** should
+   URL, go to *Demo site → Generate llms.txt for this site*, submit, and once it finishes **Check connection** should
    show ✓.
 
 **Same thing from the CLI**, which is how the live app was deployed. With Git Bash on Windows, prefix

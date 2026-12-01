@@ -93,6 +93,8 @@ async def execute_run(ctx: Ctx, run_id: int) -> None:
             outcome["status"] = _finish(ctx, run_id, "held", error=reason)
             return
         version_id = sites.add_version(ctx, site["id"], doc, content, run_id)
+        if not site["published_at"] and not ctx.settings.review_before_publish:
+            sites.publish(ctx, site)  # default: live as soon as the first file exists (no review step)
         outcome["status"] = _finish(ctx, run_id, "published", version_id=version_id)
         if agent_test.enabled(ctx.settings):  # D7: score each new version in the background, beside the run
             task = asyncio.create_task(agent_test.run_agent_test(ctx, version_id))
