@@ -2,7 +2,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, sites
+from app import agent_test, db, sites
 from app.context import Ctx
 from app.crawler import crawl, fingerprint
 from app.diff import page_diff
@@ -94,6 +94,10 @@ async def execute_run(ctx: Ctx, run_id: int) -> None:
             return
         version_id = sites.add_version(ctx, site["id"], doc, content, run_id)
         outcome["status"] = _finish(ctx, run_id, "published", version_id=version_id)
+        if agent_test.enabled(ctx.settings):  # D7: score each new version in the background, beside the run
+            task = asyncio.create_task(agent_test.run_agent_test(ctx, version_id))
+            _TASKS.add(task)
+            task.add_done_callback(_TASKS.discard)
     except Exception as e:  # noqa: BLE001 — a run must always end with a recorded outcome
         _finish(ctx, run_id, "failed", error=f"{type(e).__name__}: {e}")
     finally:

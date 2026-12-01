@@ -7,9 +7,9 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from app import db, sites
-from app.api import (ApiError, OverridesIn, crawl_now, ctx_of, save_edits, submit, token_from_request,
-                     validate_target)
+from app import agent_test, db, sites
+from app.api import (ApiError, OverridesIn, agent_test_now, crawl_now, ctx_of, save_edits, submit,
+                     token_from_request, validate_target)
 from app.diff import page_diff, summarize
 from app.generator import validate
 from app.models import Doc
@@ -82,6 +82,8 @@ def site_context(request: Request, domain: str) -> dict | None:
         "versions_by_id": version_summaries(request, site["id"]),
         "held": held_context(ctx, site, version),
         "notice": request.query_params.get("notice"),
+        "agent_test": agent_test.latest_result(ctx, version["id"]) if version else None,
+        "agent_test_enabled": agent_test.enabled(ctx.settings),
     }
 
 
@@ -183,6 +185,20 @@ def publish_form(domain: str, request: Request):
     if sites.latest_version(ctx, site["id"]):
         sites.publish(ctx, site)
     return RedirectResponse(f"/sites/{domain}", status_code=303)
+
+
+@router.post("/sites/{domain:path}/agent-test")
+async def agent_test_form(domain: str, request: Request):
+    """The owner's "Run agent test" button; the result is stored, so a redirect back shows it."""
+    site = owner_site(request, domain)
+    if not site:
+        return page(request, "message.html", 403, title="Manage link required",
+                    message="Only the owner can run the agent test.")
+    try:
+        await agent_test_now(request, site)
+    except ApiError as e:
+        return RedirectResponse(f"/sites/{domain}?notice={quote(e.message)}", status_code=303)
+    return RedirectResponse(f"/sites/{domain}#agent-test", status_code=303)
 
 
 @router.get("/sites/{domain:path}/manage", response_class=HTMLResponse)
