@@ -129,7 +129,7 @@ function designSlide() {
 const PLAN = [
   ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
   ["Submit, live progress, hosting", "done"], ["JS render fallback", "done"], ["Diffs + demo site", "done"],
-  ["Monitor loop + guard", "done"], ["Owner editor", "next"], ["Agent test", "next"],
+  ["Monitor loop + guard", "done"], ["Owner editor", "done"], ["Agent test", "next"],
   ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
 ];
 function planSlide() {

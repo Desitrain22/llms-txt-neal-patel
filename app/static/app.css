@@ -113,3 +113,17 @@ pre.raw { background: var(--soft); border-radius: 8px; padding: 14px; overflow: 
 .kv dd { margin: 0; word-break: break-all; }
 .copyable { display: flex; gap: 8px; align-items: center; }
 .copyable code { background: var(--soft); padding: 6px 10px; border-radius: 6px; flex: 1; overflow-x: auto; white-space: nowrap; }
+
+/* Owner editor */
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.ed-section h3 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.ed-list, .ed-hidden { list-style: none; margin: 0; padding: 0; min-height: 40px; border: 1px dashed var(--line); border-radius: 8px; }
+.ed-item { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: start; padding: 8px 10px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.ed-item:last-child { border-bottom: 0; }
+.ed-fields { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr; gap: 6px; }
+.ed-fields input { padding: 6px 8px; font-size: 14px; }
+.ed-url { grid-column: 1 / -1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-actions { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.handle { cursor: grab; color: #9aa0a6; user-select: none; padding-top: 6px; }
+.sortable-ghost { opacity: .4; background: var(--accent-soft); }
+@media (max-width: 800px) { .ed-fields { grid-template-columns: 1fr; } }

@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from app import db
 from app.context import Ctx
 from app.diff import line_diff, page_diff, summarize
-from app.models import Doc, Override
+from app.generator import ORDER, build_doc, clean_title, render
+from app.models import CrawlResult, Doc, Override
 from app.safety import normalize_url, site_key
 
 
@@ -152,3 +153,70 @@ def accept_held(ctx: Ctx, site: sqlite3.Row, run_id: int) -> int:
     db.ex(ctx.conn, "UPDATE runs SET status='accepted', version_id=? WHERE id=?", version_id, run_id)
     db.ex(ctx.conn, "UPDATE sites SET held_reason=NULL WHERE id=?", site["id"])
     return db.q1(ctx.conn, "SELECT number FROM versions WHERE id=?", version_id)["number"]
+
+
+def latest_crawl(ctx: Ctx, site_id: int) -> CrawlResult | None:
+    """The newest *trusted* crawl (not a held one): what owner edits are re-applied to."""
+    row = db.q1(ctx.conn, "SELECT crawl FROM runs WHERE site_id=? AND crawl IS NOT NULL "
+                "AND status IN ('published','no_change','accepted') ORDER BY id DESC LIMIT 1", site_id)
+    return CrawlResult.from_dict(db.loads(row["crawl"])) if row else None
+
+
+def save_overrides(ctx: Ctx, site: sqlite3.Row, overrides: list[Override], name: str | None,
+                   summary: str | None) -> int | None:
+    """Replace the owner's edits, regenerate from the last crawl, and version the result (trigger 'edit').
+
+    Returns the new version number, or None if the file didn't change. Order matters here (unlike crawls):
+    an owner's reorder is a real edit.
+    """
+    crawl = latest_crawl(ctx, site["id"])
+    if crawl is None:
+        raise NotFound("There is no successful crawl to edit yet.")
+    db.ex(ctx.conn, "DELETE FROM overrides WHERE site_id=?", site["id"])
+    for o in overrides:
+        db.ex(ctx.conn, "INSERT OR REPLACE INTO overrides(site_id, url, title, description, section, hidden, position) "
+              "VALUES (?,?,?,?,?,?,?)", site["id"], o.url, o.title or None, o.description or None, o.section or None,
+              int(bool(o.hidden)), o.position)
+    db.ex(ctx.conn, "UPDATE sites SET name_override=?, summary_override=? WHERE id=?", name or None,
+          summary or None, site["id"])
+    doc = build_doc(crawl, overrides, name or None, summary or None)
+    content = render(doc)
+    latest = latest_version(ctx, site["id"])
+    if latest and latest["content"] == content:
+        return None
+    now = db.now_iso()
+    run_id = db.ex(ctx.conn, "INSERT INTO runs(site_id, trigger, status, started_at, finished_at) "
+                   "VALUES (?, 'edit', 'published', ?, ?)", site["id"], now, now)
+    version_id = add_version(ctx, site["id"], doc, content, run_id)
+    db.ex(ctx.conn, "UPDATE runs SET version_id=? WHERE id=?", version_id, run_id)
+    return db.q1(ctx.conn, "SELECT number FROM versions WHERE id=?", version_id)["number"]
+
+
+def editor_rows(ctx: Ctx, site: sqlite3.Row) -> dict | None:
+    """Everything the editor shows: current items per section (with the generated values, so the page can
+    send only real edits), hidden pages, and edits whose page wasn't in the last crawl."""
+    crawl = latest_crawl(ctx, site["id"])
+    if crawl is None:
+        return None
+    overrides = load_overrides(ctx, site["id"])
+    by_url = {o.url: o for o in overrides}
+    generated = {i.url: (s.title, i) for s in build_doc(crawl).sections for i in s.items}
+    current = build_doc(crawl, overrides, site["name_override"], site["summary_override"])
+    latest = latest_version(ctx, site["id"])
+    added = {c["url"] for c in db.loads(latest["changes"]) or [] if c["change"] == "added"} \
+        if latest and latest["number"] > 1 else set()
+    by_section = {s.title: s.items for s in current.sections}
+    sections = [{"title": name, "items": [
+        {"url": i.url, "title": i.title, "description": i.description, "new": i.url in added,
+         "generated": {"title": generated[i.url][1].title if i.url in generated else "",
+                       "description": generated[i.url][1].description if i.url in generated else "",
+                       "section": generated[i.url][0] if i.url in generated else name}}
+        for i in by_section.get(name, [])]} for name in ORDER]
+    crawled = {p.url for p in crawl.pages}
+    pages = {p.url: p for p in crawl.pages}
+    hidden = [{"url": o.url, "title": o.title or clean_title(pages[o.url], current.name), "hidden": True}
+              for o in overrides if o.hidden and o.url in crawled]
+    missing = [{"url": o.url, "title": o.title or o.url} for o in overrides if o.url not in crawled]
+    return {"sections": sections, "hidden": hidden, "missing": missing, "section_names": ORDER,
+            "name": current.name, "summary": current.summary,
+            "generated_name": build_doc(crawl).name, "generated_summary": crawl.summary, "by_url": by_url}
