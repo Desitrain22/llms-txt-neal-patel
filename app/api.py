@@ -1,0 +1,166 @@
+"""JSON API (/api). One error shape everywhere: {"error": {"code", "message"}}. OpenAPI docs at /docs."""
+import asyncio
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app import db, sites
+from app.context import Ctx
+from app.models import Doc
+from app.monitor import AlreadyRunning, start_check
+from app.safety import UnsafeURL, check_host, normalize_url
+
+router = APIRouter(prefix="/api", tags=["api"])
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str, **extra):
+        self.status, self.code, self.message, self.extra = status, code, message, extra
+
+
+def error_body(code: str, message: str, **extra) -> dict:
+    return {"error": {"code": code, "message": message, **extra}}
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ApiError)
+    async def _api(_: Request, e: ApiError):
+        return JSONResponse(error_body(e.code, e.message, **e.extra), status_code=e.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(_: Request, e: RequestValidationError):
+        return JSONResponse(error_body("validation_error", "Request body is invalid.", details=e.errors()),
+                            status_code=422)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(_: Request, e: StarletteHTTPException):
+        return JSONResponse(error_body("http_error", str(e.detail)), status_code=e.status_code)
+
+
+def ctx_of(request: Request) -> Ctx:
+    return request.app.state.ctx
+
+
+def token_from_request(request: Request, domain: str) -> str | None:
+    """Bearer header, then ?token=, then the per-site cookie set by the manage link."""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return request.query_params.get("token") or request.cookies.get(sites.cookie_name(domain))
+
+
+def require_site(ctx: Ctx, domain: str):
+    site = sites.get_site(ctx, domain)
+    if not site:
+        raise ApiError(404, "not_found", f"No site '{domain}' is being tracked.")
+    return site
+
+
+def require_owner(request: Request, domain: str):
+    ctx = ctx_of(request)
+    site = require_site(ctx, domain)
+    if not sites.verify_token(site, token_from_request(request, domain)):
+        raise ApiError(401, "unauthorized", "This action needs the site's manage token.")
+    return site
+
+
+async def validate_target(ctx: Ctx, raw_url: str) -> str:
+    """Normalise and SSRF-check a submitted URL up front, so bad input fails fast with a 422."""
+    try:
+        root = normalize_url(raw_url)
+        parts = urlsplit(root)
+        await asyncio.to_thread(check_host, parts.hostname, parts.port, ctx.settings)
+        return root
+    except UnsafeURL as e:
+        raise ApiError(422, "invalid_url", str(e)) from e
+
+
+def submit(ctx: Ctx, root: str, render_mode: str) -> tuple[dict, str | None, int | None]:
+    """Create (or find) the site; a new site starts crawling immediately. Returns (site, token, run_id)."""
+    site, token = sites.create_site(ctx, root, render_mode)
+    run_id = start_check(ctx, site["id"], "submit") if token else None
+    return sites.site_dict(ctx, sites.get_site(ctx, site["domain"])), token, run_id
+
+
+class SubmitIn(BaseModel):
+    url: str
+    render_mode: Literal["auto", "always"] = "auto"
+
+
+@router.post("/sites", status_code=201)
+async def create(body: SubmitIn, request: Request):
+    ctx = ctx_of(request)
+    root = await validate_target(ctx, body.url)
+    site, token, run_id = submit(ctx, root, body.render_mode)
+    if not token:
+        return JSONResponse({"site": site}, status_code=200)
+    manage = f"{ctx.settings.app_url.rstrip('/')}/sites/{site['domain']}/manage?token={token}"
+    return {"site": site, "manage_url": manage, "run_id": run_id}
+
+
+@router.get("/sites")
+def list_all(request: Request):
+    return {"sites": sites.list_sites(ctx_of(request))}
+
+
+@router.get("/sites/{domain:path}/runs/{run_id}")
+def get_run(domain: str, run_id: int, request: Request):
+    ctx = ctx_of(request)
+    site = require_site(ctx, domain)
+    run = db.q1(ctx.conn, "SELECT * FROM runs WHERE id=? AND site_id=?", run_id, site["id"])
+    if not run:
+        raise ApiError(404, "not_found", f"No run {run_id} for '{domain}'.")
+    return sites.run_dict(run, full=True)
+
+
+@router.get("/sites/{domain:path}/runs")
+def list_runs(domain: str, request: Request):
+    ctx = ctx_of(request)
+    site = require_site(ctx, domain)
+    rows = db.q(ctx.conn, "SELECT * FROM runs WHERE site_id=? ORDER BY id DESC LIMIT 100", site["id"])
+    return {"runs": [sites.run_dict(r) for r in rows]}
+
+
+@router.get("/sites/{domain:path}/versions/{number}")
+def get_version(domain: str, number: int, request: Request):
+    ctx = ctx_of(request)
+    site = require_site(ctx, domain)
+    v = db.q1(ctx.conn, "SELECT * FROM versions WHERE site_id=? AND number=?", site["id"], number)
+    if not v:
+        raise ApiError(404, "not_found", f"No version {number} for '{domain}'.")
+    return {"number": v["number"], "created_at": v["created_at"], "run_id": v["run_id"], "content": v["content"],
+            "doc": Doc.from_dict(db.loads(v["items"])).to_dict()}
+
+
+@router.get("/sites/{domain:path}/versions")
+def list_versions(domain: str, request: Request):
+    ctx = ctx_of(request)
+    site = require_site(ctx, domain)
+    rows = db.q(ctx.conn, "SELECT number, created_at, run_id FROM versions WHERE site_id=? ORDER BY number DESC",
+                site["id"])
+    return {"versions": [dict(r) for r in rows]}
+
+
+@router.post("/sites/{domain:path}/publish")
+def publish(domain: str, request: Request):
+    ctx = ctx_of(request)
+    site = require_owner(request, domain)
+    if not sites.latest_version(ctx, site["id"]):
+        raise ApiError(409, "nothing_to_publish", "The first crawl hasn't produced a file yet.")
+    sites.publish(ctx, site)
+    return {"site": sites.site_dict(ctx, sites.get_site(ctx, domain))}
+
+
+@router.get("/sites/{domain:path}")
+def get_one(domain: str, request: Request):
+    ctx = ctx_of(request)
+    return sites.site_dict(ctx, require_site(ctx, domain))
+
+
+__all__ = ["router", "install_error_handlers", "ApiError", "AlreadyRunning", "token_from_request", "submit",
+           "validate_target"]

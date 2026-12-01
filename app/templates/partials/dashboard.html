@@ -1,0 +1,17 @@
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Site</th><th>Status</th><th>Version</th><th>Last check</th><th>Next check</th></tr></thead>
+  <tbody>
+  {% for s in sites %}
+    <tr>
+      <td><a href="/sites/{{ s.domain }}"><b>{{ s.domain }}</b></a><div class="muted mono">{{ s.root_url }}</div></td>
+      <td><span class="pill {{ s.status }}">{{ s.status }}</span></td>
+      <td>{% if s.latest_version %}v{{ s.latest_version.number }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if s.last_run %}<span title="{{ s.last_run.started_at }}">{{ s.last_run.started_at | ago }}</span>
+          <div class="muted">{{ s.last_run.status | replace('_', ' ') }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if s.next_check_at %}<span title="{{ s.next_check_at }}">{{ s.next_check_at | ago }}</span>{% else %}<span class="muted">not scheduled</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

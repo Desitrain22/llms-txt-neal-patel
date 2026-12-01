@@ -27,6 +27,7 @@ def main() -> None:
     ap.add_argument("--height", type=int, default=800)
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--text", action="store_true", help="url is a local text file to render")
+    ap.add_argument("--fill", action="append", default=[], help="SELECTOR::VALUE to type before clicking")
     ap.add_argument("--click", help="CSS selector to click before capturing")
     ap.add_argument("--wait", help="CSS selector to wait for before capturing")
     ap.add_argument("--frames", type=int, default=0)
@@ -44,6 +45,9 @@ def main() -> None:
             page.goto(a.url, wait_until="networkidle")
         if a.wait:
             page.wait_for_selector(a.wait, timeout=30000)
+        for spec in a.fill:
+            selector, value = spec.split("::", 1)
+            page.fill(selector, value)
         if a.click:
             page.click(a.click)
         if a.frames:

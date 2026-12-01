@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{{ site.domain }} · llms.txt Generator{% endblock %}
+{% block content %}
+<section class="hero" style="padding-bottom:18px">
+  <div class="row" style="justify-content:space-between">
+    <div>
+      <h1 style="margin-bottom:6px">{{ site.domain }}</h1>
+      <div class="row muted">
+        <span class="pill {{ site.status }}">{{ site.status }}</span>
+        <a href="{{ site.root_url }}" rel="nofollow noopener" target="_blank" class="mono">{{ site.root_url }}</a>
+        <span>· JS rendering: {{ site.render_mode }}</span>
+        {% if site.next_check_at %}<span>· next check {{ site.next_check_at | ago }}</span>{% endif %}
+      </div>
+    </div>
+    {% if owner %}
+    <div class="row">
+      {% if not site.published_at and version %}
+      <form method="post" action="/sites/{{ site.domain }}/publish"><button class="btn primary">Publish</button></form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+{% if new_manage_url %}
+<div class="notice">
+  <b>Save your private manage link.</b> It's the only way to publish, edit, or re-crawl this site — there are no accounts.
+  <div class="copyable" style="margin-top:8px"><code id="manage-url">{{ new_manage_url }}</code>
+    <button class="btn small" type="button" data-copy="#manage-url">Copy</button></div>
+</div>
+{% endif %}
+
+{% if row.held_reason %}<div class="notice" style="background:var(--warn-bg);border-color:#f3d98b"><b>Update held for review.</b> {{ row.held_reason }}</div>{% endif %}
+
+{% if run and run.status == 'running' %}
+  {% with log = (run.log | fromjson)[-14:], domain = site.domain %}{% include "partials/progress.html" %}{% endwith %}
+{% elif run and run.status == 'failed' and not version %}
+  <div class="card"><h2>The crawl failed</h2><p class="error">{{ run.error }}</p>
+  <p class="muted">Some sites block automated visitors. If this is your site, check that it's publicly reachable{% if site.render_mode == 'auto' %}, or try again with "Render JavaScript: Always"{% endif %}.</p></div>
+{% endif %}
+
+{% if version %}
+<div class="card">
+  <div class="card-head"><h2>Hosted URL</h2></div>
+  {% if site.published_at %}
+    <div class="copyable"><code id="hosted-url">{{ site.hosted_url }}</code>
+      <button class="btn small" type="button" data-copy="#hosted-url">Copy</button>
+      <a class="btn small" href="/s/{{ site.domain }}/llms.txt" target="_blank">Open</a></div>
+    <p class="muted" style="margin:8px 0 0">Point <span class="mono">{{ site.root_url }}llms.txt</span> here with a single redirect and it stays current automatically.</p>
+  {% else %}
+    <p class="muted" style="margin:0">Draft — <span class="mono">/s/{{ site.domain }}/llms.txt</span> goes live when the owner publishes it{% if owner %} (button above){% endif %}.</p>
+  {% endif %}
+</div>
+{% include "partials/llms.html" %}
+{% endif %}
+
+{% if runs %}
+<div class="card">
+  <div class="card-head"><h2>Sweeps</h2><span class="muted">every check, including ones with no change</span></div>
+  <ul class="timeline">
+  {% for r in runs %}
+    <li>
+      <span class="mono" title="{{ r.started_at }}">{{ r.started_at[:16] | replace('T', ' ') }}</span>
+      <span class="muted">{{ r.trigger }}</span>
+      <span><span class="pill {{ 'running' if r.status == 'running' else r.status }}">{{ r.status | replace('_', ' ') }}</span>
+        <span class="muted">{{ r.pages_fetched }} pages fetched live{% if r.pages_rendered %}, {{ r.pages_rendered }} rendered{% endif %}</span>
+        {% if r.error %}<span class="error" style="padding:2px 6px">{{ r.error }}</span>{% endif %}</span>
+      <span></span>
+    </li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+<script src="/static/app.js"></script>
+{% endblock %}

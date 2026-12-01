@@ -1,14 +1,142 @@
-"""HTML pages (Jinja2 + HTMX). Thin: every route delegates to the same service functions as the API."""
+"""HTML pages (Jinja2 + HTMX). Thin: every route delegates to the same functions as the JSON API."""
+from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
+from app import db, sites
+from app.api import ApiError, ctx_of, submit, token_from_request, validate_target
+from app.generator import validate
+from app.models import Doc
+
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-router = APIRouter()
+router = APIRouter(include_in_schema=False)
+COOKIE_AGE = 60 * 60 * 24 * 365
+
+
+def ago(iso: str | None) -> str:
+    """'3m ago' / 'in 23h' for an ISO timestamp."""
+    if not iso:
+        return ""
+    delta = (datetime.fromisoformat(iso) - datetime.now(timezone.utc)).total_seconds()
+    secs = abs(delta)
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if secs >= size:
+            amount = f"{int(secs // size)}{unit}"
+            break
+    else:
+        return "just now"
+    return f"in {amount}" if delta > 0 else f"{amount} ago"
+
+
+templates.env.filters["ago"] = ago
+templates.env.filters["fromjson"] = lambda s: db.loads(s) or []
+
+
+def page(request: Request, name: str, status_code: int = 200, **context) -> HTMLResponse:
+    return templates.TemplateResponse(request, name, context, status_code=status_code)
+
+
+def not_found(request: Request, what: str) -> HTMLResponse:
+    return page(request, "message.html", 404, title="Not found", message=what)
 
 
 @router.get("/", response_class=HTMLResponse)
-def home(request: Request):
-    return templates.TemplateResponse(request, "home.html", {"sites": []})
+def home(request: Request, error: str | None = None):
+    return page(request, "home.html", sites=sites.list_sites(ctx_of(request)), error=error)
+
+
+@router.post("/submit")
+async def submit_form(request: Request, url: str = Form(...), render_mode: str = Form("auto")):
+    ctx = ctx_of(request)
+    try:
+        root = await validate_target(ctx, url)
+    except ApiError as e:
+        return page(request, "home.html", 422, sites=sites.list_sites(ctx), error=e.message, url=url)
+    site, token, _ = submit(ctx, root, render_mode if render_mode in ("auto", "always") else "auto")
+    target = f"/sites/{site['domain']}" + (f"?token={token}" if token else "")
+    return RedirectResponse(target, status_code=303)
+
+
+def site_context(request: Request, domain: str) -> dict | None:
+    """Everything the site page shows: status, latest run, latest version (+ rendered doc), ownership."""
+    ctx = ctx_of(request)
+    site = sites.get_site(ctx, domain)
+    if not site:
+        return None
+    version = sites.latest_version(ctx, site["id"])
+    run = sites.latest_run(ctx, site["id"])
+    token = token_from_request(request, domain)
+    return {
+        "site": sites.site_dict(ctx, site), "row": site, "run": run, "version": version,
+        "doc": Doc.from_dict(db.loads(version["items"])) if version else None,
+        "spec_errors": validate(version["content"]) if version else [],
+        "owner": sites.verify_token(site, token), "token": token,
+        "runs": db.q(ctx.conn, "SELECT * FROM runs WHERE site_id=? ORDER BY id DESC LIMIT 20", site["id"]),
+    }
+
+
+def with_cookie(response: Response, domain: str, token: str | None) -> Response:
+    if token:
+        response.set_cookie(sites.cookie_name(domain), token, max_age=COOKIE_AGE, httponly=True, samesite="lax")
+    return response
+
+
+@router.get("/sites/{domain:path}/runs/{run_id}/progress", response_class=HTMLResponse)
+def run_progress(domain: str, run_id: int, request: Request):
+    ctx = ctx_of(request)
+    run = db.q1(ctx.conn, "SELECT runs.* FROM runs JOIN sites ON sites.id=runs.site_id WHERE runs.id=? AND domain=?",
+                run_id, domain)
+    if not run:
+        return not_found(request, "No such run.")
+    response = page(request, "partials/progress.html", run=run, domain=domain, log=(db.loads(run["log"]) or [])[-14:])
+    if run["status"] != "running":
+        response.headers["HX-Refresh"] = "true"  # the run is done: reload to show the result
+    return response
+
+
+@router.post("/sites/{domain:path}/publish")
+def publish_form(domain: str, request: Request):
+    ctx = ctx_of(request)
+    site = sites.get_site(ctx, domain)
+    if not site or not sites.verify_token(site, token_from_request(request, domain)):
+        return not_found(request, "Unknown site or missing manage token.")
+    if sites.latest_version(ctx, site["id"]):
+        sites.publish(ctx, site)
+    return RedirectResponse(f"/sites/{domain}", status_code=303)
+
+
+@router.get("/sites/{domain:path}/manage", response_class=HTMLResponse)
+def manage(domain: str, request: Request):
+    data = site_context(request, domain)
+    if data is None:
+        return not_found(request, f"No site '{domain}' is being tracked.")
+    if not data["owner"]:
+        return page(request, "message.html", 403, title="Manage link required",
+                    message="This page needs the private manage link you were given when the site was submitted.")
+    return with_cookie(page(request, "site.html", **data), domain, data["token"])
+
+
+@router.get("/sites/{domain:path}", response_class=HTMLResponse)
+def site_page(domain: str, request: Request):
+    data = site_context(request, domain)
+    if data is None:
+        return not_found(request, f"No site '{domain}' is being tracked yet.")
+    fresh_token = request.query_params.get("token") if data["owner"] else None
+    manage_url = f"{ctx_of(request).settings.app_url.rstrip('/')}/sites/{domain}/manage?token={fresh_token}"
+    response = page(request, "site.html", **data, new_manage_url=manage_url if fresh_token else None)
+    return with_cookie(response, domain, fresh_token)
+
+
+@router.get("/s/{domain:path}/llms.txt")
+def hosted(domain: str, request: Request):
+    """The hosted file agents fetch. 404 until the owner publishes (D3)."""
+    ctx = ctx_of(request)
+    site = sites.get_site(ctx, domain)
+    version = sites.latest_version(ctx, site["id"]) if site and site["published_at"] else None
+    if not version:
+        return PlainTextResponse("No published llms.txt for this site.\n", status_code=404)
+    return PlainTextResponse(version["content"], headers={"Cache-Control": "public, max-age=300",
+                                                          "X-Llms-Txt-Version": str(version["number"])})
