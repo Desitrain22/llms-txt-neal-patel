@@ -65,7 +65,7 @@ def require_site(ctx: Ctx, domain: str):
 def require_owner(request: Request, domain: str):
     ctx = ctx_of(request)
     site = require_site(ctx, domain)
-    if not sites.verify_token(site, token_from_request(request, domain)):
+    if not sites.is_owner(ctx, site, token_from_request(request, domain)):
         raise ApiError(401, "unauthorized", "This action needs the site's manage token.")
     return site
 

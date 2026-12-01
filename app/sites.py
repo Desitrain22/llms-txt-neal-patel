@@ -44,6 +44,11 @@ def verify_token(site: sqlite3.Row, token: str | None) -> bool:
     return bool(token) and hmac.compare_digest(site["manage_token_hash"], hash_token(token))
 
 
+def is_owner(ctx: Ctx, site: sqlite3.Row, token: str | None) -> bool:
+    """The one ownership check. With OWNER_TOKENS off (open mode) everyone is treated as the owner."""
+    return not ctx.settings.owner_tokens or verify_token(site, token)
+
+
 def latest_version(ctx: Ctx, site_id: int) -> sqlite3.Row | None:
     return db.q1(ctx.conn, "SELECT * FROM versions WHERE site_id=? ORDER BY number DESC LIMIT 1", site_id)
 

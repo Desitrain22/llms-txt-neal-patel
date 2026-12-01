@@ -122,6 +122,14 @@ _Format: decision → why → what we traded off._
     **kept but ignored** (a crawl cut short by a cap shouldn't wipe edits)
     and listed as "page not found in last crawl." If a page is new, it is
     placed automatically and flagged "new" in the manage view.
+- **Scope note and feature flag.** The original brief says nothing about
+  ownership, accounts or editing. The manage link is *our* mechanism, the
+  answer to "no login" (D1) combined with "review once" (D3). Because it
+  goes beyond the brief, it can be switched off: `OWNER_TOKENS=false` gives
+  **open mode**, where anyone can publish, edit and Crawl now, and no link
+  is issued. The default stays on, because on a public deployment open mode
+  lets anyone rewrite anyone's file. Every ownership check goes through one
+  function, `sites.is_owner`, so the flag is a single branch.
 
 ### D4. Difficult sites: fetch first, render when needed, with a toggle to always render
 - **Decision:** Default mode is **Auto**. Each page is fetched as plain HTML.

@@ -110,11 +110,24 @@ All settings are environment variables, and all are optional. They are read once
 | `TICK_S` | `60` | How often, in seconds, the monitor loop looks for sites that are due. |
 | `LEASE_S` | `900` | A check holds the site's lease for this many seconds at most. An older lease (left by a crash) is treated as stale. |
 | `FULL_CRAWL_DAYS` | `7` | When the fingerprint is unchanged, scheduled checks skip the full crawl, but never for longer than this. |
-| `SUBMIT_LIMIT_PER_HOUR` | `10` | New sites per client IP per hour through `POST /api/sites`. |
+| `SUBMIT_LIMIT_PER_HOUR` | `10` | New sites per client IP per hour, through the form or `POST /api/sites`. |
 | `CRAWL_NOW_PER_MINUTE` | `1` | How many times per minute Crawl now can be used on one site. |
 | `ANTHROPIC_API_KEY` | unset | Enables the agent test (D7). Everything else works without it. |
 | `AGENT_TEST_MODEL` | `claude-opus-5-5` | Model used by the agent test. |
 | `ALLOW_PRIVATE_HOSTS` | `false` | Turns off the SSRF guard's private-address and port checks. **For the local demo and tests only.** |
+| `OWNER_TOKENS` | `true` | Private manage links gate publish, edit, Crawl now and the agent test. `false` = **open mode**: anyone can do them, and no manage link is shown. |
+
+### Feature flags
+
+There is no separate flag service. The toggles are these environment variables, read into one `Settings` object:
+
+| Flag | Off / on | Why it's a flag |
+|---|---|---|
+| `OWNER_TOKENS` | open mode / private manage links (default) | Ownership is our design call (D3), not part of the original brief. Open mode suits demos and trusted internal use. |
+| `RENDER_ENABLED` | never start Chromium / headless fallback (default) | Chromium needs about 300 MB; it can be turned off on small hosts. |
+| `RENDER_MODE_DEFAULT` | `auto` (default) / `always` | The default for sites that don't choose. Each site can also be toggled on its manage page. |
+| `ANTHROPIC_API_KEY` | unset: the agent test is hidden / set: the agent test runs | The only AI call in the product, and optional by design (D7). |
+| `ALLOW_PRIVATE_HOSTS` | SSRF guard on (default) / off | Local demo and tests only. |
 
 ## How it works
 
