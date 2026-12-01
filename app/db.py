@@ -1,6 +1,7 @@
 """SQLite access: one connection, explicit SQL, no ORM (spec §3)."""
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -96,18 +97,26 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
 
 
+# One connection is shared by the event loop (background crawls) and FastAPI's threadpool (sync routes).
+# sqlite3 connections must not be used by two threads at once, so every statement takes this lock.
+_LOCK = threading.Lock()
+
+
 def q(conn: sqlite3.Connection, sql: str, *args: Any) -> list[sqlite3.Row]:
-    return conn.execute(sql, args).fetchall()
+    with _LOCK:
+        return conn.execute(sql, args).fetchall()
 
 
 def q1(conn: sqlite3.Connection, sql: str, *args: Any) -> sqlite3.Row | None:
-    return conn.execute(sql, args).fetchone()
+    with _LOCK:
+        return conn.execute(sql, args).fetchone()
 
 
 def ex(conn: sqlite3.Connection, sql: str, *args: Any) -> int:
     """Execute a write (autocommit) and return lastrowid, or rowcount for UPDATE/DELETE."""
-    cur = conn.execute(sql, args)
-    return cur.lastrowid if sql.lstrip().upper().startswith("INSERT") else cur.rowcount
+    with _LOCK:
+        cur = conn.execute(sql, args)
+        return cur.lastrowid if sql.lstrip().upper().startswith("INSERT") else cur.rowcount
 
 
 def now_iso() -> str:

@@ -4,13 +4,14 @@ from datetime import datetime, timedelta, timezone
 
 from app import db, sites
 from app.context import Ctx
-from app.crawler import crawl
+from app.crawler import crawl, fingerprint
 from app.diff import page_diff
 from app.generator import build_doc, render
 from app.models import Doc
 
 _TASKS: set[asyncio.Task] = set()  # keep references so background runs aren't garbage-collected
 LOG_LINES = 50
+SCHEDULED_CONCURRENCY = 3
 
 
 class AlreadyRunning(Exception):
@@ -38,10 +39,11 @@ def begin_run(ctx: Ctx, site_id: int, trigger: str) -> int:
                  site_id, trigger, now)
 
 
-def _finish(ctx: Ctx, run_id: int, status: str, **fields) -> None:
+def _finish(ctx: Ctx, run_id: int, status: str, **fields) -> str:
     fields.update(status=status, finished_at=db.now_iso())
     cols = ", ".join(f"{k}=?" for k in fields)
     db.ex(ctx.conn, f"UPDATE runs SET {cols} WHERE id=?", *fields.values(), run_id)
+    return status
 
 
 async def execute_run(ctx: Ctx, run_id: int) -> None:
@@ -55,7 +57,17 @@ async def execute_run(ctx: Ctx, run_id: int) -> None:
         db.ex(ctx.conn, "UPDATE runs SET pages_found=?, pages_fetched=?, pages_rendered=?, current_url=?, log=? "
               "WHERE id=?", e["found"], e["fetched"], e["rendered"], e["url"], db.dumps(log[-LOG_LINES:]), run_id)
 
+    outcome = {"status": "failed", "fingerprint": None, "full_crawl": False}
     try:
+        # 1. Cheap signals first. A scheduled check stops here if nothing structural moved (D5).
+        outcome["fingerprint"] = await fingerprint(site["root_url"], ctx)
+        if run["trigger"] == "scheduled" and _can_skip_crawl(ctx, site, outcome["fingerprint"]):
+            log.append("fingerprint unchanged (robots.txt, sitemap, nav): no full crawl needed")
+            db.ex(ctx.conn, "UPDATE runs SET log=? WHERE id=?", db.dumps(log), run_id)
+            outcome["status"] = _finish(ctx, run_id, "no_change")
+            return
+        # 2. Full crawl → generate (owner's edits re-applied).
+        outcome["full_crawl"] = True
         result = await crawl(site["root_url"], ctx=ctx, render_mode=site["render_mode"], on_progress=on_progress)
         evidence = [{"url": p.url, "status": p.status, "fetched_at": p.fetched_at, "sha256": p.sha256,
                      "rendered": p.rendered} for p in result.pages]
@@ -67,18 +79,94 @@ async def execute_run(ctx: Ctx, run_id: int) -> None:
         doc = build_doc(result, sites.load_overrides(ctx, site["id"]), site["name_override"], site["summary_override"])
         content = render(doc)
         latest = sites.latest_version(ctx, site["id"])
-        if latest and not page_diff(Doc.from_dict(db.loads(latest["items"])), doc):
-            _finish(ctx, run_id, "no_change")  # same pages, titles, descriptions, sections: ordering noise only
+        prev_doc = Doc.from_dict(db.loads(latest["items"])) if latest else None
+        # 3. Compare by page, not by text: reordering alone is not a change.
+        if prev_doc and not page_diff(prev_doc, doc):
+            outcome["status"] = _finish(ctx, run_id, "no_change")
+            return
+        # 4. Safety guard: never replace a good file with a broken one.
+        reason = held_reason(prev_doc, doc)
+        if reason:
+            db.ex(ctx.conn, "UPDATE runs SET candidate=? WHERE id=?",
+                  db.dumps({"content": content, "doc": doc.to_dict()}), run_id)
+            db.ex(ctx.conn, "UPDATE sites SET held_reason=? WHERE id=?", reason, site["id"])
+            outcome["status"] = _finish(ctx, run_id, "held", error=reason)
             return
         version_id = sites.add_version(ctx, site["id"], doc, content, run_id)
-        _finish(ctx, run_id, "published", version_id=version_id)
+        outcome["status"] = _finish(ctx, run_id, "published", version_id=version_id)
     except Exception as e:  # noqa: BLE001 — a run must always end with a recorded outcome
         _finish(ctx, run_id, "failed", error=f"{type(e).__name__}: {e}")
     finally:
-        published = db.q1(ctx.conn, "SELECT published_at FROM sites WHERE id=?", site["id"])["published_at"]
-        next_at = sites.later(ctx.settings.check_interval_h) if published else None
-        db.ex(ctx.conn, "UPDATE sites SET checking_since=NULL, last_full_crawl_at=?, next_check_at=? WHERE id=?",
-              db.now_iso(), next_at, site["id"])
+        _release(ctx, site["id"], outcome)
+
+
+def held_reason(prev: Doc | None, new: Doc) -> str | None:
+    """A sharp drop in pages usually means a bot wall or an outage, not a redesign."""
+    before = sum(len(s.items) for s in prev.sections) if prev else 0
+    after = sum(len(s.items) for s in new.sections)
+    if before >= 4 and after < before * 0.5:
+        return (f"The latest crawl found {after} pages, down from {before}. That usually means a bot wall or an "
+                "outage, so the live file was kept. Accept the update if the site really shrank.")
+    return None
+
+
+def _can_skip_crawl(ctx: Ctx, site, fp: str) -> bool:
+    """Skip the full crawl if the fingerprint matches, unless a weekly full crawl is due or an update is held."""
+    if site["held_reason"] or not site["fingerprint"] or fp != site["fingerprint"] or not site["last_full_crawl_at"]:
+        return False
+    return datetime.fromisoformat(site["last_full_crawl_at"]) > datetime.now(timezone.utc) - timedelta(
+        days=ctx.settings.full_crawl_days)
+
+
+def _release(ctx: Ctx, site_id: int, outcome: dict) -> None:
+    """End-of-run bookkeeping: release the lease, schedule the next check, remember what we learned."""
+    site = db.q1(ctx.conn, "SELECT * FROM sites WHERE id=?", site_id)
+    ok = outcome["status"] in ("no_change", "published")
+    db.ex(ctx.conn, "UPDATE sites SET checking_since=NULL, next_check_at=?, fingerprint=?, last_full_crawl_at=?, "
+          "held_reason=? WHERE id=?",
+          sites.later(ctx.settings.check_interval_h) if site["published_at"] else None,
+          outcome["fingerprint"] if ok else site["fingerprint"],
+          db.now_iso() if ok and outcome["full_crawl"] else site["last_full_crawl_at"],
+          None if ok else site["held_reason"], site_id)
+
+
+def due_sites(ctx: Ctx) -> list[int]:
+    """Published sites whose next check is due and that aren't already being checked."""
+    rows = db.q(ctx.conn, "SELECT id FROM sites WHERE published_at IS NOT NULL AND next_check_at <= ? "
+                "AND (checking_since IS NULL OR checking_since < ?) ORDER BY next_check_at",
+                db.now_iso(), _ago(ctx.settings.lease_s))
+    return [r["id"] for r in rows]
+
+
+async def loop(ctx: Ctx, stop: asyncio.Event) -> None:
+    """The scheduler: every TICK_S, start due checks (at most 3 at once). The schedule itself lives in SQLite."""
+    slots = asyncio.Semaphore(SCHEDULED_CONCURRENCY)
+
+    async def guarded(run_id: int) -> None:
+        async with slots:
+            await execute_run(ctx, run_id)
+
+    while not stop.is_set():
+        for site_id in due_sites(ctx):
+            try:
+                run_id = begin_run(ctx, site_id, "scheduled")
+            except AlreadyRunning:
+                continue
+            task = asyncio.create_task(guarded(run_id))
+            _TASKS.add(task)
+            task.add_done_callback(_TASKS.discard)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=ctx.settings.tick_s)
+        except asyncio.TimeoutError:
+            pass
+
+
+def recover_stale(ctx: Ctx) -> int:
+    """At startup: runs left 'running' by a previous process are marked failed and their leases released."""
+    n = db.ex(ctx.conn, "UPDATE runs SET status='failed', error='Interrupted by a restart; will retry on schedule.', "
+              "finished_at=? WHERE status='running'", db.now_iso())
+    db.ex(ctx.conn, "UPDATE sites SET checking_since=NULL WHERE checking_since IS NOT NULL")
+    return n
 
 
 async def run_check(ctx: Ctx, site_id: int, trigger: str) -> int:

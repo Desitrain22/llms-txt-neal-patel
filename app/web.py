@@ -1,14 +1,15 @@
 """HTML pages (Jinja2 + HTMX). Thin: every route delegates to the same functions as the JSON API."""
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app import db, sites
-from app.api import ApiError, ctx_of, submit, token_from_request, validate_target
-from app.diff import summarize
+from app.api import ApiError, crawl_now, ctx_of, submit, token_from_request, validate_target
+from app.diff import page_diff, summarize
 from app.generator import validate
 from app.models import Doc
 
@@ -78,7 +79,21 @@ def site_context(request: Request, domain: str) -> dict | None:
         "runs": db.q(ctx.conn, "SELECT * FROM runs WHERE site_id=? ORDER BY id DESC LIMIT 20", site["id"]),
         "changes": diff_context(request, site) if version else None,
         "versions_by_id": version_summaries(request, site["id"]),
+        "held": held_context(ctx, site, version),
+        "notice": request.query_params.get("notice"),
     }
+
+
+def held_context(ctx, site, version) -> dict | None:
+    """The held update awaiting review: its run and what it would change versus the live file."""
+    if not site["held_reason"]:
+        return None
+    run = db.q1(ctx.conn, "SELECT * FROM runs WHERE site_id=? AND status='held' ORDER BY id DESC LIMIT 1", site["id"])
+    if not run or not run["candidate"]:
+        return None
+    candidate = Doc.from_dict(db.loads(run["candidate"])["doc"])
+    live = Doc.from_dict(db.loads(version["items"])) if version else None
+    return {"run": run, "summary": summarize(page_diff(live, candidate))}
 
 
 def diff_context(request: Request, site, frm: str = "previous", to: str = "latest") -> dict | None:
@@ -127,6 +142,35 @@ def diff_partial(domain: str, request: Request):
     if data is None:
         return HTMLResponse('<div class="card" id="changes"><p class="muted">No such versions.</p></div>')
     return page(request, "partials/diff.html", changes=data)
+
+
+def owner_site(request: Request, domain: str):
+    site = sites.get_site(ctx_of(request), domain)
+    return site if site and sites.verify_token(site, token_from_request(request, domain)) else None
+
+
+@router.post("/sites/{domain:path}/crawl")
+async def crawl_form(domain: str, request: Request):
+    site = owner_site(request, domain)
+    if not site:
+        return page(request, "message.html", 403, title="Manage link required", message="Only the owner can re-crawl.")
+    try:
+        crawl_now(request, site)
+    except ApiError as e:
+        return RedirectResponse(f"/sites/{domain}?notice={quote(e.message)}", status_code=303)
+    return RedirectResponse(f"/sites/{domain}", status_code=303)
+
+
+@router.post("/sites/{domain:path}/runs/{run_id}/accept")
+def accept_form(domain: str, run_id: int, request: Request):
+    site = owner_site(request, domain)
+    if not site:
+        return page(request, "message.html", 403, title="Manage link required", message="Only the owner can accept.")
+    try:
+        sites.accept_held(ctx_of(request), site, run_id)
+    except sites.NotFound as e:
+        return RedirectResponse(f"/sites/{domain}?notice={quote(str(e))}", status_code=303)
+    return RedirectResponse(f"/sites/{domain}", status_code=303)
 
 
 @router.post("/sites/{domain:path}/publish")

@@ -24,3 +24,10 @@ def test_app_provides_a_lazy_renderer(settings):
         renderer = app.state.ctx.renderer
         assert isinstance(renderer, Renderer)
         assert renderer._browser is None  # Chromium only starts when a page actually needs rendering
+
+
+def test_render_can_be_disabled(tmp_path):
+    from app.config import Settings
+    app = create_app(Settings(db_path=str(tmp_path / "x.db"), render_enabled=False))
+    with TestClient(app):
+        assert app.state.ctx.renderer is None

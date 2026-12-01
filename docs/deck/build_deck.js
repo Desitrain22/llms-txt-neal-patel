@@ -129,7 +129,7 @@ function designSlide() {
 const PLAN = [
   ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
   ["Submit, live progress, hosting", "done"], ["JS render fallback", "done"], ["Diffs + demo site", "done"],
-  ["Monitor loop + guard", "next"], ["Owner editor", "todo"], ["Agent test", "todo"],
+  ["Monitor loop + guard", "done"], ["Owner editor", "next"], ["Agent test", "next"],
   ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
 ];
 function planSlide() {
@@ -209,6 +209,26 @@ function diffSlide() {
   });
 }
 
+function monitorSlide() {
+  const s = content("Monitoring that runs itself, and fails safe", "D5 and D6. The schedule is a column in SQLite (next_check_at), so a restart or redeploy loses nothing: overdue sites simply run on the next tick. A lease column stops double runs, and a stale lease from a crash expires. Scheduled checks fingerprint the cheap signals first and only re-crawl fully when they move, or weekly. The guard holds any update that drops more than half the pages; the owner can accept it.");
+  const flow = [
+    ["Every 60s", "Find published sites whose next_check_at is due and that nobody is checking"],
+    ["Lease", "An atomic UPDATE takes the site; a crashed run's lease expires"],
+    ["Fingerprint", "robots.txt + sitemap + nav links. Unchanged → done, recorded as 'no change'"],
+    ["Full crawl", "If something moved, weekly anyway, or on Crawl now"],
+    ["Guard", ">50% fewer pages? Hold it, keep the live file, ask the owner"],
+  ];
+  flow.forEach(([h, b], i) => {
+    const y = 1.5 + i * 1.0;
+    badge(s, i + 1, M, y, i === 4 ? BLUE : INK);
+    txt(s, h, { x: M + 0.65, y: y + 0.06, w: 2.2, h: 0.4, fontSize: 16, bold: true });
+    txt(s, b, { x: M + 2.9, y: y + 0.08, w: 4.1, h: 0.75, fontSize: 13, color: MUTED });
+  });
+  card(s, 7.9, 1.5, 4.85, 4.6, "EEF3FF");
+  txt(s, "Why no queue or cron service?", { x: 8.2, y: 1.75, w: 4.3, h: 0.45, fontSize: 17, bold: true });
+  txt(s, "One process, one SQLite file. The schedule lives in the database, so about 20 lines of loop replace a scheduler, a queue and a second service. Railway cron runs as a separate service, and a volume can't be shared between services.\n\nProduction path: Postgres plus a worker pool pulling from a real queue.", { x: 8.2, y: 2.3, w: 4.3, h: 3.6, fontSize: 13, color: INK });
+}
+
 function renderSlide() {
   const s = content("Sites built entirely in JavaScript", "D4. Fetch plain HTML first because it's fast and cheap. Only when a page looks like an empty JS shell (thin text and no links, or an empty #root) do we load it in headless Chromium. An owner can force rendering for every page with the Always toggle. Chromium runs inside our SSRF gate: every sub-request is checked, and images, fonts and media are blocked.");
   const stats = [["0", "routes with plain HTTP", MUTED], ["20", "routes with Auto rendering", BLUE]];
@@ -242,6 +262,7 @@ designSlide();
 outputSlide();
 renderSlide();
 diffSlide();
+monitorSlide();
 planSlide();
 
 // Write, then drop ZIP folder entries (some cloud viewers refuse decks that contain them).

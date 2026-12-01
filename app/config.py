@@ -9,6 +9,7 @@ class Settings:
     db_path: str = "./data/app.db"
     app_url: str = "http://localhost:8000"
     render_mode_default: str = "auto"  # "auto" | "always" (D4)
+    render_enabled: bool = True  # False: never start Chromium (low-memory hosts, tests)
     max_pages: int = 60
     max_pages_rendered: int = 25
     crawl_timeout_s: float = 90
@@ -16,6 +17,9 @@ class Settings:
     check_interval_h: float = 24
     tick_s: float = 60
     lease_s: float = 900
+    full_crawl_days: float = 7  # scheduled checks re-crawl fully at least this often, even if the fingerprint holds
+    submit_limit_per_hour: int = 10  # per client IP
+    crawl_now_per_minute: int = 1  # per site
     anthropic_api_key: str | None = None
     agent_test_model: str = "claude-opus-5-5"
     allow_private_hosts: bool = False  # tests / local demo only
