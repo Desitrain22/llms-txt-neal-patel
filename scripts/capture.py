@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 
 
 def text_page(path: str) -> str:
-    body = html.escape(Path(path).read_text(encoding="utf-8"))
+    body = html.escape(Path(path).read_text(encoding="utf-8", errors="replace"))
     return ("<html><body style='margin:0;background:#fff'><pre style='font:13px/1.5 Consolas,monospace;"
             f"padding:24px;white-space:pre-wrap;max-width:1100px'>{body}</pre></body></html>")
 
