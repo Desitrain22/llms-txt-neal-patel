@@ -26,6 +26,7 @@ WHERE_SIGNAL = {"nav": "nav", "footer": "footer", "body": "home"}
 CONCURRENCY = 4
 MAX_CANDIDATES = 2000
 MAX_SITEMAP_URLS = 500
+HOME_ALIASES = {"/home", "/index", "/index.html", "/index.php", "/en", "/en-us"}  # the homepage under another name
 
 
 def score(signals: list[str], inlinks: int, depth: int, action: bool) -> float:
@@ -204,7 +205,7 @@ async def crawl(root_url: str, *, ctx: Ctx, render_mode: str = "auto",
     counts["rendered"] += rendered
     emit("rendered" if rendered else "fetched", home.url)
     domains = {strip_www(urlsplit(root_url).hostname or ""), strip_www(urlsplit(home.url).hostname or "")}
-    result.site_name = info.og_site_name or re.split(r"\s+[|–—:-]\s+", info.title)[0].strip() or result.domain
+    result.site_name = info.og_site_name or re.split(r"\s+[|–—:·•-]\s+", info.title)[0].strip() or result.domain
     result.summary = info.description or info.og_description
 
     rp_home = await robots.get(root_url)
@@ -219,7 +220,9 @@ async def crawl(root_url: str, *, ctx: Ctx, render_mode: str = "auto",
 
     def add(url: str, signal: str | None, text: str = "", inlink: bool = True) -> None:
         url, key = clean_url(url), page_key(url)
-        if key in visited or not in_scope(url, domains, prefix) or urlsplit(url).path.lower().endswith(ASSET_EXT):
+        path = urlsplit(url).path.lower()
+        if (key in visited or not in_scope(url, domains, prefix) or path.endswith(ASSET_EXT)
+                or path.rstrip("/") in HOME_ALIASES):
             return
         c = candidates.get(key)
         if c is None:
@@ -254,8 +257,9 @@ async def crawl(root_url: str, *, ctx: Ctx, render_mode: str = "auto",
             emit("error", c.url)
             return
         final_key = page_key(f.url)
-        if page_info is None or (final_key != page_key(c.url) and final_key in visited):
-            emit("skipped", c.url)  # not HTML / not OK, or a redirect to a page we already have
+        if (page_info is None or (final_key != page_key(c.url) and final_key in visited)
+                or not in_scope(f.url, domains, prefix)):
+            emit("skipped", c.url)  # not HTML/OK, a redirect to a page we have, or a redirect off-site
             return
         visited.add(final_key)
         counts["fetched"] += 1

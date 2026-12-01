@@ -134,3 +134,14 @@ async def test_dedupes_www_trailing_slash_and_redirect_variants(make_ctx):
             "https://acme.test/old": (301, "https://acme.test/docs")}
     result = await crawl("https://acme.test/", ctx=make_ctx(site))
     assert [p.url for p in result.pages] == ["https://acme.test/docs"]
+
+
+async def test_offsite_redirects_and_home_aliases_are_dropped(make_ctx):
+    home = page("Resend · Email for developers", nav='<a href="/status">Status</a><a href="/home">Home</a>'
+                '<a href="/pricing">Pricing</a>')
+    site = {"https://acme.test/": home, "https://acme.test/home": home, "https://acme.test/pricing": page("Pricing"),
+            "https://acme.test/status": (302, "https://acme-status.example/"),
+            "https://acme-status.example/": page("Status")}
+    result = await crawl("https://acme.test/", ctx=make_ctx(site))
+    assert [p.url for p in result.pages] == ["https://acme.test/pricing"]
+    assert result.site_name == "Resend"

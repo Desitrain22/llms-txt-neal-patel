@@ -127,8 +127,8 @@ function designSlide() {
 
 // Build status: update as PRs merge. state: "done" | "next" | "todo"
 const PLAN = [
-  ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "next"], ["Generator + validator", "todo"],
-  ["Submit, live progress, hosting", "todo"], ["JS render fallback", "todo"], ["Diffs + demo site", "todo"],
+  ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
+  ["Submit, live progress, hosting", "next"], ["JS render fallback", "todo"], ["Diffs + demo site", "todo"],
   ["Monitor loop + guard", "todo"], ["Owner editor", "todo"], ["Agent test", "todo"],
   ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
 ];
@@ -144,11 +144,39 @@ function planSlide() {
   });
 }
 
+function outputSlide() {
+  const s = content("What it produces on a real site", "Generated from a live crawl of resend.com with no hand edits. The rules found the sign-up and pricing routes, separated product features from docs, and pushed changelog entries into the long tail. Running it on real sites caught four bugs the fixtures had missed; each became a test.");
+  card(s, M, 1.45, 7.3, 5.3, "F7F7F8");
+  const sample = [
+    "# Resend", "", "> The best way to reach humans instead of spam folders…", "",
+    "- Sitemap: https://resend.com/sitemap.xml", "", "## Get started", "",
+    "- [Pricing](https://resend.com/pricing): Start for free and scale…",
+    "- [Get started](https://resend.com/signup): Create a Resend account.",
+    "- [Log in](https://resend.com/login): …", "", "## Docs & API", "",
+    "- [Documentation](https://resend.com/docs/introduction): Resend is the…", "", "## Product", "",
+    "- [Broadcasts](https://resend.com/features/broadcasts): Send email blasts…",
+  ].join("\n");
+  txt(s, sample, { x: M + 0.3, y: 1.7, w: 6.8, h: 4.9, fontFace: "Courier New", fontSize: 11, color: INK });
+  const points = [
+    ["Sectioned by intent", "Get started · Docs & API · Product · Resources · Company · Pages · Optional"],
+    ["Absolute links", "The file is hosted on our domain, so relative links would break"],
+    ["Spec-validated", "Every file is checked against the llmstxt.org structure before it ships"],
+    ["4 real-site bugs → 4 tests", "Action words, www/slash duplicates, off-site redirects, changelog noise"],
+  ];
+  points.forEach(([h, b], i) => {
+    const y = 1.55 + i * 1.3;
+    badge(s, i + 1, 8.3, y, i === 3 ? BLUE : INK);
+    txt(s, h, { x: 8.95, y: y + 0.02, w: 3.8, h: 0.4, fontSize: 16, bold: true });
+    txt(s, b, { x: 8.95, y: y + 0.45, w: 3.8, h: 0.75, fontSize: 13, color: MUTED });
+  });
+}
+
 titleSlide();
 problemSlide();
 ambiguitySlide();
 userSlide();
 designSlide();
+outputSlide();
 planSlide();
 
 // Write, then drop ZIP folder entries (some cloud viewers refuse decks that contain them).

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.config import Settings  # noqa: E402
 from app.context import Ctx  # noqa: E402
 from app.crawler import crawl  # noqa: E402
+from app.generator import build_doc, render  # noqa: E402
 from app.safety import normalize_url  # noqa: E402
 
 
@@ -30,7 +31,7 @@ async def main() -> None:
         ctx = Ctx(settings=settings, conn=None, client=client)
         result = await crawl(normalize_url(a.url), ctx=ctx, render_mode=a.render,
                              on_progress=lambda e: print(f"  {e['event']:8} {e['url']}", file=sys.stderr))
-    if a.pages or "generator" not in sys.modules and not _has_generator():
+    if a.pages:
         print(f"{result.site_name} — {result.summary}\n")
         print(f"{'score':>6}  {'signals':28} url")
         for p in result.pages:
@@ -38,12 +39,7 @@ async def main() -> None:
         for e in result.errors:
             print("! " + e)
         return
-    from app.generator import build_doc, render
-    print(render(build_doc(result)))
-
-
-def _has_generator() -> bool:
-    return (Path(__file__).resolve().parent.parent / "app" / "generator.py").exists()
+    print(render(build_doc(result)), end="")
 
 
 if __name__ == "__main__":
