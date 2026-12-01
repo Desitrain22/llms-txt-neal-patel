@@ -17,9 +17,7 @@ current**: re-crawling on a schedule or on demand, keeping the owner's
 edits, and showing exactly what changed between every sweep. In Profound's
 terms, we take the whole job off the brand's plate.
 
-**Audience for the build:** the Profound team reviewing a take-home. They
-grade working output across many kinds of site, code quality, product
-thinking, and docs. The author has to explain every function live, so
+**Audience for the build:** engineers reviewing the code. The author has to explain every function live, so
 **concise, readable code beats cleverness everywhere**.
 
 ### Goals

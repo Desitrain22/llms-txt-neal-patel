@@ -6,23 +6,15 @@ tradeoffs"). The setup and deploy guide will live in `README.md`.
 
 ---
 
-## 1. The assignment in one paragraph
+## 1. The problem in one paragraph
 
 Build a **deployed web app**: a user enters a URL and gets back an
 **llms.txt file that follows the llmstxt.org spec**. Under the hood it needs
 (a) a **crawler** that finds key pages and pulls titles, descriptions and
 URLs, (b) a **generator** that produces spec-conformant output, and (c) a
 **monitoring system** that notices when the site changes and **updates the
-file**. It also needs docs, a public GitHub repo named `llms-txt-{first}-{last}`
-shared with 21 collaborators, and screenshots or a demo video.
-
-**What they grade:** functionality across *a large variety of websites*, code
-quality, **product thinking and creativity** ("go beyond the baseline"), and
-documentation.
-
-**Constraints:** about 8–10 paid hours (capped at 10). Due Tuesday, Dec 1.
-A 45-minute in-person walkthrough where we must explain every line. They
-would "rather see well-understood and well-crafted than sprawling."
+file**. It should work on as many kinds of real websites as possible, be
+easy to set up from the README, and be small enough to explain line by line.
 
 ## 2. What the prompt leaves open (the forward-deployed lens)
 
@@ -36,11 +28,11 @@ choice changes what gets built:
 | A2 | **What does "updates the llms.txt" mean** when we don't control the site? | We can't write to someone else's server. Options: a hosted canonical URL, a diff plus notification, a webhook, or a PR to their repo |
 | A3 | **What counts as a "key page"?** | llms.txt is a *curated* index, not a sitemap dump. Curation is the core quality question |
 | A4 | **Use an LLM or not?** For summaries, section grouping, page ranking | Output quality vs. cost, latency, determinism, and an API key dependency |
-| A5 | **"Large variety of websites"** | SPAs that need JS rendering, bot walls, 100k-page sites, no sitemap, non-English sites |
+| A5 | **Breadth of real websites** | SPAs that need JS rendering, bot walls, 100k-page sites, no sitemap, non-English sites |
 | A6 | **Monitoring mechanics** | Cadence, change signal (sitemap lastmod, ETag, content hash, semantic diff), what counts as a *meaningful* change |
 | A7 | **Public URL-input service risks** | SSRF, crawl abuse, robots.txt politeness, rate limits, cost runaway |
 | A8 | **Long-running work on a web host** | Crawls outlast serverless request timeouts, so we need jobs, progress reporting and persistence |
-| A9 | **Scope vs. 10 hours** | What to cut so the result is polished and explainable |
+| A9 | **Scope vs. time** | What to cut so the result is polished and explainable |
 
 ## 3. Decisions
 
@@ -147,7 +139,7 @@ _Format: decision → why → what we traded off._
   (Playwright/Chromium). A **"Render JavaScript: Auto / Always"** toggle
   (option C) forces browser rendering for every page. The toggle is set per
   site in the UI, and a `RENDER_MODE` environment variable sets the default.
-- **Why:** "Works for a large variety of websites" is graded. Most marketing
+- **Why:** breadth across real websites is the core functional goal. Most marketing
   and docs sites render on the server, so plain fetch is fast and enough.
   The fallback covers JS-only apps without making every crawl slower. The
   toggle is an escape hatch for sites the "looks empty" check misses, such
@@ -378,9 +370,9 @@ _Format: decision → why → what we traded off._
   It is a possible extension.
 
 ### D11. Engineering process
-- The repo is **private**: `Desitrain22/llms-txt-neal-patel`. Profound's reviewers are added as collaborators
-  at submission. It is private because the assignment asks that it not be
-  disclosed publicly.
+- The repo is **public**: `Desitrain22/llms-txt-neal-patel`, with Profound's
+  reviewers added as collaborators. The original assignment document is
+  never committed or quoted; requirements are paraphrased here.
 - Every change goes through a **PR with before/after screenshots (or a
   GIF)** and a **Mermaid code-flow diagram**. PRs are merged with a
   **merge commit, never squashed**, so the commit history tells the story.

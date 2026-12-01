@@ -88,5 +88,6 @@ Every PR description **must** include these sections:
 
 ## Confidentiality
 
-The repo is **private**. Do not commit the original assignment document or
-quote it at length. Paraphrase requirements in `DECISIONS.md` instead.
+The repo is **public**. Never commit the original assignment document, quote
+it, or record its private details (grading, timelines, reviewer names).
+Never commit secrets or live manage tokens; demo links must work without one.

@@ -80,7 +80,7 @@ function ambiguitySlide() {
     ["What does \"update\" mean when we don't own the site?", "We host the canonical file and keep it current; the owner adds one redirect (D1)"],
     ["What counts as a \"key page\"?", "Agent utility: what can I do here and where? Deterministic, explainable rules (D2)"],
     ["Who has the final say?", "The owner reviews once; after that, updates are automatic and keep their edits (D3)"],
-    ["\"A large variety of websites\"", "Plain fetch first, headless browser only when a page looks empty, with an Always toggle (D4)"],
+    ["Which websites must it handle?", "Plain fetch first, headless browser only when a page looks empty, with an Always toggle (D4)"],
     ["How do you prove it updates?", "Every sweep is diffed against the previous version and the original v1 (D5, D10)"],
   ];
   const y0 = 1.55, rh = 0.78;
