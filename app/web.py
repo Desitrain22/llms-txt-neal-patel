@@ -77,7 +77,7 @@ def site_context(request: Request, domain: str) -> dict | None:
         "site": sites.site_dict(ctx, site), "row": site, "run": run, "version": version,
         "doc": Doc.from_dict(db.loads(version["items"])) if version else None,
         "spec_errors": validate(version["content"]) if version else [],
-        "owner": sites.verify_token(site, token), "token": token,
+        "owner": sites.is_owner(ctx, site, token), "token": token,
         "runs": db.q(ctx.conn, "SELECT * FROM runs WHERE site_id=? ORDER BY id DESC LIMIT 20", site["id"]),
         "changes": diff_context(request, site) if version else None,
         "versions_by_id": version_summaries(request, site["id"]),
@@ -150,7 +150,7 @@ def diff_partial(domain: str, request: Request):
 
 def owner_site(request: Request, domain: str):
     site = sites.get_site(ctx_of(request), domain)
-    return site if site and sites.verify_token(site, token_from_request(request, domain)) else None
+    return site if site and sites.is_owner(ctx_of(request), site, token_from_request(request, domain)) else None
 
 
 def owner_or_error(request: Request, domain: str):
@@ -255,7 +255,8 @@ def site_page(domain: str, request: Request):
     data = site_context(request, domain)
     if data is None:
         return not_found(request, f"No site '{domain}' is being tracked yet.")
-    fresh_token = request.query_params.get("token") if data["owner"] else None
+    show_link = data["owner"] and ctx_of(request).settings.owner_tokens  # open mode has no link to keep
+    fresh_token = request.query_params.get("token") if show_link else None
     manage_url = f"{ctx_of(request).settings.app_url.rstrip('/')}/sites/{domain}/manage?token={fresh_token}"
     response = page(request, "site.html", **data, new_manage_url=manage_url if fresh_token else None)
     return with_cookie(response, domain, fresh_token)

@@ -23,6 +23,7 @@ class Settings:
     anthropic_api_key: str | None = None
     agent_test_model: str = "claude-opus-5-5"
     allow_private_hosts: bool = False  # tests / local demo only
+    owner_tokens: bool = True  # False = open mode: anyone can publish, edit and Crawl now (no manage link)
 
     @classmethod
     def from_env(cls) -> "Settings":
