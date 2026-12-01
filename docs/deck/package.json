@@ -1,0 +1,11 @@
+{
+  "name": "llms-txt-deck",
+  "private": true,
+  "description": "Builds the onsite presentation deck (DECISIONS D12).",
+  "scripts": {
+    "build": "node build_deck.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "4.0.1"
+  }
+}
