@@ -134,7 +134,7 @@ const PLAN = [
   ["Deploy to Railway", "done"], ["Install + polish", "done"], ["One-command Docker run", "done"],
 ];
 function planSlide() {
-  const s = content("Shipped as 17 reviewed PRs", "Each PR carries before/after screenshots, a Mermaid code-flow diagram and a deck update, and is merged with a merge commit so the history tells the story.");
+  const s = content("Shipped as 18 reviewed PRs", "Each PR carries before/after screenshots, a Mermaid code-flow diagram and a deck update, and is merged with a merge commit so the history tells the story.");
   PLAN.forEach(([label, state], i) => {
     const col = i < 6 ? 0 : 1, row = i < 6 ? i : i - 6;
     const x = M + col * 6.15, y = 1.5 + row * 0.78;

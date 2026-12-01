@@ -70,6 +70,7 @@ def main() -> None:
         sys.exit(f"FAIL: crawl ended '{run['status']}': {run.get('error')}")
     print(f"ok   crawled {run['pages_fetched']} pages")
 
+    # A no-op when the first crawl auto-published (the default); needed with REVIEW_BEFORE_PUBLISH=true.
     status, text = call("POST", f"{base}/api/sites/{domain}/publish", {}, token)
     if status != 200:
         sys.exit(f"FAIL: publish returned {status}: {text}")

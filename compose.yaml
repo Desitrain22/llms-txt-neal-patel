@@ -16,6 +16,7 @@ services:
       DB_PATH: /data/app.db
       ALLOW_PRIVATE_HOSTS: ${ALLOW_PRIVATE_HOSTS:-true}  # lets the app crawl its own demo site on localhost
       OWNER_TOKENS: ${OWNER_TOKENS:-true}
+      REVIEW_BEFORE_PUBLISH: ${REVIEW_BEFORE_PUBLISH:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}  # optional: enables the agent test (D7)
     volumes:
       - app-data:/data

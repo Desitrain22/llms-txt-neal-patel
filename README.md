@@ -77,7 +77,8 @@ PORT=9000 docker compose up       # if 8000 is taken (PowerShell: $env:PORT=9000
 ```
 
 Optional settings are read from your shell or a `.env` file next to `compose.yaml`: `ANTHROPIC_API_KEY` enables
-the agent test and `OWNER_TOKENS=false` turns on open mode. CI runs this exact stack on every PR (the `docker` job
+the agent test, `OWNER_TOKENS=false` turns on open mode, and `REVIEW_BEFORE_PUBLISH=true` brings back the draft
+step. CI runs this exact stack on every PR (the `docker` job
 in [`ci.yml`](.github/workflows/ci.yml)).
 
 ### Without Docker
