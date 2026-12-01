@@ -51,7 +51,7 @@ def test_post_api_sites_422_on_unsafe_url(tmp_path):
 
 
 def test_hosted_route_404_until_published_then_text_plain(tmp_path):
-    with client_for(tmp_path) as c:
+    with client_for(tmp_path, review_before_publish=True) as c:
         token = token_of(c.post("/api/sites", json={"url": "acme.test"}))
         site = wait_for_run(c, "acme.test")
         assert site["status"] == "draft" and site["latest_version"]["number"] == 1

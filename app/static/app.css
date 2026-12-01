@@ -69,7 +69,7 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .pill.running { background: var(--accent-soft); color: var(--accent); }
 .pill.running::before { animation: pulse 1s infinite; }
-.pill.ok, .pill.published { background: var(--ok-bg); color: var(--ok); }
+.pill.ok, .pill.published, .pill.live { background: var(--ok-bg); color: var(--ok); }
 .pill.failed { background: var(--bad-bg); color: var(--bad); }
 .pill.held, .pill.draft { background: var(--warn-bg); color: var(--warn); }
 @keyframes pulse { 50% { opacity: .25; } }
