@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import db, sites
+from app import agent_test, db, sites
 from app.context import Ctx
 from app.models import Doc, Override
 from app.monitor import AlreadyRunning, start_check
@@ -294,6 +294,34 @@ async def connection(domain: str, request: Request):
     """Does {site}/llms.txt serve our hosted file yet (D1's one owner step)? Fetches it live."""
     ctx = ctx_of(request)
     return await sites.check_connection(ctx, require_site(ctx, domain))
+
+
+async def agent_test_now(request: Request, site) -> dict:
+    """Owner-triggered agent test on the latest version. 503 without an API key, 409 before the first version."""
+    ctx = ctx_of(request)
+    if not agent_test.enabled(ctx.settings):
+        raise ApiError(503, "agent_test_disabled", "Set ANTHROPIC_API_KEY to enable the agent test.")
+    version = sites.latest_version(ctx, site["id"])
+    if not version:
+        raise ApiError(409, "no_version", "The first crawl hasn't produced a file yet.")
+    return await agent_test.run_agent_test(ctx, version["id"])
+
+
+@router.post("/sites/{domain:path}/agent-test")
+async def post_agent_test(domain: str, request: Request):
+    """Can an AI route six utility questions using only this llms.txt? (D7) Needs the manage token."""
+    return await agent_test_now(request, require_owner(request, domain))
+
+
+@router.get("/sites/{domain:path}/agent-test")
+def get_agent_test(domain: str, request: Request):
+    """The latest stored agent-test result for the latest version."""
+    ctx = ctx_of(request)
+    version = sites.latest_version(ctx, require_site(ctx, domain)["id"])
+    result = agent_test.latest_result(ctx, version["id"]) if version else None
+    if not result:
+        raise ApiError(404, "not_found", f"The latest version of '{domain}' hasn't been agent-tested yet.")
+    return result
 
 
 @router.get("/sites/{domain:path}")

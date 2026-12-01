@@ -7,9 +7,9 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from app import db, sites
-from app.api import (ApiError, OverridesIn, crawl_now, ctx_of, save_edits, submit, token_from_request,
-                     validate_target)
+from app import agent_test, db, sites
+from app.api import (ApiError, OverridesIn, agent_test_now, check_submit_rate, crawl_now, ctx_of, save_edits,
+                     submit, token_from_request, validate_target)
 from app.diff import page_diff, summarize
 from app.generator import validate
 from app.models import Doc
@@ -56,8 +56,9 @@ async def submit_form(request: Request, url: str = Form(...), render_mode: str =
     ctx = ctx_of(request)
     try:
         root = await validate_target(ctx, url)
+        check_submit_rate(request)  # same per-IP limit as POST /api/sites
     except ApiError as e:
-        return page(request, "home.html", 422, sites=sites.list_sites(ctx), error=e.message, url=url)
+        return page(request, "home.html", e.status, sites=sites.list_sites(ctx), error=e.message, url=url)
     site, token, _ = submit(ctx, root, render_mode if render_mode in ("auto", "always") else "auto")
     target = f"/sites/{site['domain']}" + (f"?token={token}" if token else "")
     return RedirectResponse(target, status_code=303)
@@ -82,6 +83,8 @@ def site_context(request: Request, domain: str) -> dict | None:
         "versions_by_id": version_summaries(request, site["id"]),
         "held": held_context(ctx, site, version),
         "notice": request.query_params.get("notice"),
+        "agent_test": agent_test.latest_result(ctx, version["id"]) if version else None,
+        "agent_test_enabled": agent_test.enabled(ctx.settings),
     }
 
 
@@ -150,11 +153,22 @@ def owner_site(request: Request, domain: str):
     return site if site and sites.verify_token(site, token_from_request(request, domain)) else None
 
 
-@router.post("/sites/{domain:path}/crawl")
-async def crawl_form(domain: str, request: Request):
+def owner_or_error(request: Request, domain: str):
+    """(site, None) for the owner; (None, error page) otherwise — 404 if the site is gone, 403 if not the owner."""
+    if not sites.get_site(ctx_of(request), domain):
+        return None, not_found(request, f"'{domain}' isn't being tracked (it may have been removed). Submit it again.")
     site = owner_site(request, domain)
     if not site:
-        return page(request, "message.html", 403, title="Manage link required", message="Only the owner can re-crawl.")
+        return None, page(request, "message.html", 403, title="Manage link required",
+                          message="Only the owner can do this. Open the private manage link you were given.")
+    return site, None
+
+
+@router.post("/sites/{domain:path}/crawl")
+async def crawl_form(domain: str, request: Request):
+    site, error = owner_or_error(request, domain)
+    if error:
+        return error
     try:
         crawl_now(request, site)
     except ApiError as e:
@@ -164,9 +178,9 @@ async def crawl_form(domain: str, request: Request):
 
 @router.post("/sites/{domain:path}/runs/{run_id}/accept")
 def accept_form(domain: str, run_id: int, request: Request):
-    site = owner_site(request, domain)
-    if not site:
-        return page(request, "message.html", 403, title="Manage link required", message="Only the owner can accept.")
+    site, error = owner_or_error(request, domain)
+    if error:
+        return error
     try:
         sites.accept_held(ctx_of(request), site, run_id)
     except sites.NotFound as e:
@@ -176,12 +190,11 @@ def accept_form(domain: str, run_id: int, request: Request):
 
 @router.post("/sites/{domain:path}/publish")
 def publish_form(domain: str, request: Request):
-    ctx = ctx_of(request)
-    site = sites.get_site(ctx, domain)
-    if not site or not sites.verify_token(site, token_from_request(request, domain)):
-        return not_found(request, "Unknown site or missing manage token.")
-    if sites.latest_version(ctx, site["id"]):
-        sites.publish(ctx, site)
+    site, error = owner_or_error(request, domain)
+    if error:
+        return error
+    if sites.latest_version(ctx_of(request), site["id"]):
+        sites.publish(ctx_of(request), site)
     return RedirectResponse(f"/sites/{domain}", status_code=303)
 
 
@@ -193,6 +206,19 @@ async def check_connection_partial(domain: str, request: Request):
     if not site:
         return not_found(request, f"No site '{domain}' is being tracked.")
     return page(request, "partials/connection.html", result=await sites.check_connection(ctx, site))
+
+
+@router.post("/sites/{domain:path}/agent-test")
+async def agent_test_form(domain: str, request: Request):
+    """The owner's "Run agent test" button; the result is stored, so a redirect back shows it."""
+    site, error = owner_or_error(request, domain)
+    if error:
+        return error
+    try:
+        await agent_test_now(request, site)
+    except ApiError as e:
+        return RedirectResponse(f"/sites/{domain}?notice={quote(e.message)}", status_code=303)
+    return RedirectResponse(f"/sites/{domain}#agent-test", status_code=303)
 
 
 @router.get("/sites/{domain:path}/manage", response_class=HTMLResponse)
