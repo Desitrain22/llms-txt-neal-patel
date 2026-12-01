@@ -14,6 +14,15 @@
     </div>
     {% if owner %}
     <div class="row">
+      {% if editor is defined %}
+      <form method="post" action="/sites/{{ site.domain }}/settings" class="toggle">
+        <span>Render JavaScript</span>
+        <select name="render_mode" onchange="this.form.submit()" aria-label="Render JavaScript">
+          <option value="auto" {{ 'selected' if site.render_mode == 'auto' }}>Auto</option>
+          <option value="always" {{ 'selected' if site.render_mode == 'always' }}>Always</option>
+        </select>
+      </form>
+      {% else %}<a class="btn" href="/sites/{{ site.domain }}/manage">Edit</a>{% endif %}
       <form method="post" action="/sites/{{ site.domain }}/crawl"><button class="btn" {{ 'disabled' if site.status == 'running' }}
         title="A full live re-crawl, right now">Crawl now</button></form>
       {% if not site.published_at and version %}
@@ -70,6 +79,7 @@
   {% endif %}
 </div>
 {% if site.published_at %}{% include "partials/install.html" %}{% endif %}
+{% if editor %}{% include "partials/editor.html" %}{% endif %}
 {% include "partials/llms.html" %}
 {% if changes %}{% include "partials/diff.html" %}{% endif %}
 {% endif %}

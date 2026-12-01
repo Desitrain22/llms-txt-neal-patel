@@ -8,7 +8,8 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.templating import Jinja2Templates
 
 from app import db, sites
-from app.api import ApiError, crawl_now, ctx_of, submit, token_from_request, validate_target
+from app.api import (ApiError, OverridesIn, crawl_now, ctx_of, save_edits, submit, token_from_request,
+                     validate_target)
 from app.diff import page_diff, summarize
 from app.generator import validate
 from app.models import Doc
@@ -202,7 +203,25 @@ def manage(domain: str, request: Request):
     if not data["owner"]:
         return page(request, "message.html", 403, title="Manage link required",
                     message="This page needs the private manage link you were given when the site was submitted.")
-    return with_cookie(page(request, "site.html", **data), domain, data["token"])
+    editor = sites.editor_rows(ctx_of(request), data["row"])
+    return with_cookie(page(request, "site.html", **data, editor=editor), domain, data["token"])
+
+
+@router.post("/sites/{domain:path}/manage/save")
+def manage_save(domain: str, body: OverridesIn, request: Request):
+    """The editor posts its full set of edits as JSON; same code path as PUT /api/sites/{site}/overrides."""
+    site = owner_site(request, domain)
+    if not site:
+        raise ApiError(401, "unauthorized", "This action needs the site's manage token.")
+    return save_edits(request, site, body)
+
+
+@router.post("/sites/{domain:path}/settings")
+def settings_form(domain: str, request: Request, render_mode: str = Form("auto")):
+    site = owner_site(request, domain)
+    if site and render_mode in ("auto", "always"):
+        db.ex(ctx_of(request).conn, "UPDATE sites SET render_mode=? WHERE id=?", render_mode, site["id"])
+    return RedirectResponse(f"/sites/{domain}/manage", status_code=303)
 
 
 @router.get("/sites/{domain:path}", response_class=HTMLResponse)
