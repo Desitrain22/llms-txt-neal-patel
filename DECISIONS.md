@@ -118,9 +118,10 @@ _Format: decision → why → what we traded off._
     whole file, but it is the only way edits survive regeneration.
   - Anyone holding the manage link can edit. That is acceptable for a
     take-home. Real auth is a listed production gap.
-  - If a page the owner edited disappears from the site, its override is
-    dropped and the changelog notes it. If a page is new, it is placed
-    automatically and flagged "new" in the manage view.
+  - If a page the owner edited disappears from a crawl, its override is
+    **kept but ignored** (a crawl cut short by a cap shouldn't wipe edits)
+    and listed as "page not found in last crawl." If a page is new, it is
+    placed automatically and flagged "new" in the manage view.
 
 ### D4. Difficult sites: fetch first, render when needed, with a toggle to always render
 - **Decision:** Default mode is **Auto**. Each page is fetched as plain HTML.
@@ -175,7 +176,10 @@ _Format: decision → why → what we traded off._
 - **Safety guard:** never replace a good file with a broken one. If a crawl
   fails, or the number of items drops sharply (for example by more than 50%,
   which usually means a bot wall or an outage rather than a redesign), keep
-  the last good version live and flag the site for review.
+  the last good version live and flag the site for review. The owner can
+  **Accept update** after reviewing the held diff, or a later crawl that
+  passes the guard releases it. The guard is never skipped, not even by
+  Crawl now, because overwriting a good file is the one failure we refuse.
 
 ### D6. Stack: Python, one service, few moving parts
 - **Decided:** Python. The goal is **robust but concise**, with every
@@ -364,10 +368,11 @@ _Format: decision → why → what we traded off._
   Profound Blue `#376CFF` as the single accent, and the wordmark only in
   black or white with clear space equal to its height. It is credited as
   "Presented by Neal Patel", not as a Profound document.
-- **Format:** a `.pptx` generated from a script in `docs/deck/`, so the
-  slides are reproducible and changes to them show up in PRs. It is exported
-  to PDF for the submission. The brand page names no typeface, so a clean
-  sans-serif (Inter) is our call.
+- **Format:** a `.pptx` generated from a script in `docs/deck/`
+  (`pptxgenjs`), so the slides are reproducible and changes to them show up
+  in PRs. It is exported to PDF for the submission. The brand page names no
+  typeface, so we use **Arial**: it ships with Office and renders the same
+  everywhere, so the deck can't reflow on the presenting laptop.
 - **Arc (draft):** the problem → the ambiguities we named → who it's for
   (D1) → how it works (architecture diagram) → key tradeoffs (D2, D4, D6) →
   live demo moments (crawl now, the v1 → vN diff, the agent test) → what
