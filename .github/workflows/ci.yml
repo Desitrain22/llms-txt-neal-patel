@@ -14,3 +14,39 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+  docker:
+    # The README's one-command local run, exercised for real: build compose.yaml, crawl and publish the demo
+    # site end to end, and prove the SQLite volume survives `docker compose down` / `up`.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose up
+        run: docker compose up -d --build --wait
+      - name: Smoke test (submit demo, crawl, publish, fetch hosted file)
+        run: python3 scripts/smoke.py | tee smoke.txt
+      - name: Data survives down and up
+        run: |
+          docker compose down
+          docker compose up -d --wait
+          curl -fsS http://localhost:8000/s/localhost/demo/acme/llms.txt | head -3 | tee -a smoke.txt
+      - name: Screenshots taken inside the container (its Chromium)
+        run: |
+          manage=$(grep '^manage_url:' smoke.txt | cut -d' ' -f2)
+          docker compose cp scripts/capture.py web:/tmp/capture.py
+          docker compose exec -T web python /tmp/capture.py http://localhost:8000/ /tmp/home.png
+          docker compose exec -T web python /tmp/capture.py "$manage" /tmp/manage.png
+          mkdir -p shots
+          docker compose cp web:/tmp/home.png shots/home.png
+          docker compose cp web:/tmp/manage.png shots/manage.png
+      - name: Container logs
+        if: failure()
+        run: docker compose logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docker-smoke
+          path: |
+            smoke.txt
+            shots/
+      - if: always()
+        run: docker compose down -v

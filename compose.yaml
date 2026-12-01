@@ -1,0 +1,30 @@
+# Run the whole app locally with one command:
+#
+#   docker compose up --build        # then open http://localhost:8000
+#
+# It builds the same Dockerfile that production runs (Chromium included). SQLite lives in the named volume
+# `app-data`, so sites and versions survive `docker compose down`; `docker compose down -v` wipes them.
+# Use another port with `PORT=9000 docker compose up --build`.
+services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-8000}:${PORT:-8000}"  # localhost only, because the SSRF guard is relaxed below
+    environment:
+      PORT: ${PORT:-8000}
+      APP_URL: http://localhost:${PORT:-8000}
+      DB_PATH: /data/app.db
+      ALLOW_PRIVATE_HOSTS: ${ALLOW_PRIVATE_HOSTS:-true}  # lets the app crawl its own demo site on localhost
+      OWNER_TOKENS: ${OWNER_TOKENS:-true}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}  # optional: enables the agent test (D7)
+    volumes:
+      - app-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, urllib.request as u; u.urlopen('http://localhost:' + os.environ['PORT'] + '/healthz')\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  app-data:
