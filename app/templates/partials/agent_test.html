@@ -1,0 +1,35 @@
+{# Agent test (D7): an AI gets only this llms.txt and must route six utility questions to URLs in it. #}
+{% set t = agent_test %}
+<div class="card" id="agent-test">
+  <div class="card-head">
+    <h2>Agent test{% if t %} <span class="muted">· {{ t.created_at | ago }}</span>{% endif %}</h2>
+    <div class="row">
+      {% if t and not t.error %}
+      <span class="pill {{ 'ok' if t.score == t.total else 'held' if t.score else 'failed' }}">{{ t.score }}/{{ t.total }} questions routable</span>
+      {% endif %}
+      {% if owner and agent_test_enabled %}
+      <form method="post" action="/sites/{{ site.domain }}/agent-test"><button class="btn small">Run agent test</button></form>
+      {% endif %}
+    </div>
+  </div>
+  <p class="muted" style="margin-top:0">An AI agent gets <b>only</b> this llms.txt and answers each question with a URL from it. A route passes if the URL is in the file and the page loads.</p>
+  {% if t and t.error %}
+    <p class="error" style="margin:0">The test couldn't run: {{ t.error }}</p>
+  {% elif t %}
+    <div class="table-wrap"><table>
+    {% for r in t.results %}
+      <tr title="{{ r.reason }}">
+        <td><span class="chip {{ 'add' if r.passed else 'del' }}">{{ '✓' if r.passed else '✗' }}</span></td>
+        <td>{{ r.question }}</td>
+        <td>{% if r.url and r.url.startswith(('https://', 'http://')) %}<a class="mono" href="{{ r.url }}" rel="nofollow noopener" target="_blank">{{ r.url }}</a>
+          {% elif r.url %}<span class="mono">{{ r.url }}</span>{% else %}<span class="muted">no route</span>{% endif %}</td>
+        <td>{{ r.hint or '' }}</td>
+      </tr>
+    {% endfor %}
+    </table></div>
+    <p class="muted" style="margin:10px 0 0">Model: <span class="mono">{{ t.model }}</span></p>
+  {% elif agent_test_enabled %}
+    <p class="muted" style="margin:0">This version hasn't been tested yet.</p>
+  {% endif %}
+  {% if not agent_test_enabled %}<p class="muted" style="margin:0">Set ANTHROPIC_API_KEY to enable the agent test.</p>{% endif %}
+</div>
