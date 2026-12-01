@@ -1,4 +1,5 @@
 """App factory: wires settings, database, HTTP client and routers; owns startup/shutdown."""
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import api, db, demo, web
+from app import api, db, demo, monitor, web
 from app.config import Settings, get_settings
 from app.context import Ctx
 from app.render import Renderer
@@ -22,11 +23,17 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
     async def lifespan(app: FastAPI):
         conn = db.connect(settings.db_path)
         db.init_db(conn)
-        renderer = Renderer()  # Chromium starts lazily, only if a page needs JS rendering
+        monitor.recover_stale(Ctx(settings=settings, conn=conn, client=None))  # runs a restart interrupted
+        renderer = Renderer() if settings.render_enabled else None  # Chromium starts lazily, only when needed
         async with httpx.AsyncClient(timeout=10.0, transport=transport) as client:
-            app.state.ctx = Ctx(settings=settings, conn=conn, client=client, renderer=renderer)
+            ctx = app.state.ctx = Ctx(settings=settings, conn=conn, client=client, renderer=renderer)
+            stop = asyncio.Event()
+            scheduler = asyncio.create_task(monitor.loop(ctx, stop))  # the monitor (D5/D6)
             yield
-        await renderer.close()
+            stop.set()
+            await scheduler
+        if renderer:
+            await renderer.close()
         conn.close()
 
     app = FastAPI(title="llms.txt Generator", version="1.0",

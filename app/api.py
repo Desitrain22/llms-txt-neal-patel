@@ -1,5 +1,6 @@
 """JSON API (/api). One error shape everywhere: {"error": {"code", "message"}}. OpenAPI docs at /docs."""
 import asyncio
+import time
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -87,6 +88,51 @@ def submit(ctx: Ctx, root: str, render_mode: str) -> tuple[dict, str | None, int
     return sites.site_dict(ctx, sites.get_site(ctx, site["domain"])), token, run_id
 
 
+class RateLimiter:
+    """Sliding-window limit: at most `limit` hits per `window_s` per key. In-memory (one process)."""
+
+    def __init__(self, limit: int, window_s: float):
+        self.limit, self.window_s, self.hits = limit, window_s, {}
+
+    def hit(self, key: str) -> bool:
+        now = time.monotonic()
+        recent = [t for t in self.hits.get(key, []) if now - t < self.window_s]
+        allowed = len(recent) < self.limit
+        self.hits[key] = recent + ([now] if allowed else [])
+        return allowed
+
+
+def limiter(ctx: Ctx, name: str, limit: int, window_s: float) -> RateLimiter:
+    return ctx.limits.setdefault(name, RateLimiter(limit, window_s))
+
+
+def client_ip(request: Request) -> str:
+    """Behind Railway's proxy the client is the first X-Forwarded-For hop."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
+def check_submit_rate(request: Request) -> None:
+    ctx = ctx_of(request)
+    if not limiter(ctx, "submit", ctx.settings.submit_limit_per_hour, 3600).hit(client_ip(request)):
+        raise ApiError(429, "rate_limited", "Too many sites submitted from this address. Try again later.")
+
+
+def crawl_now(request: Request, site) -> int:
+    """Owner-triggered re-crawl. 409 if one is running (returns its id), 429 if asked too often."""
+    ctx = ctx_of(request)
+    running = db.q1(ctx.conn, "SELECT id FROM runs WHERE site_id=? AND status='running' ORDER BY id DESC LIMIT 1",
+                    site["id"])
+    if site["checking_since"] and running:
+        raise ApiError(409, "already_running", "A crawl is already running for this site.", run_id=running["id"])
+    if not limiter(ctx, "crawl", ctx.settings.crawl_now_per_minute, 60).hit(site["domain"]):
+        raise ApiError(429, "rate_limited", "This site was crawled moments ago. Try again in a minute.")
+    try:
+        return start_check(ctx, site["id"], "manual")
+    except AlreadyRunning as e:
+        raise ApiError(409, "already_running", str(e), run_id=e.run_id) from e
+
+
 class SubmitIn(BaseModel):
     url: str
     render_mode: Literal["auto", "always"] = "auto"
@@ -96,6 +142,7 @@ class SubmitIn(BaseModel):
 async def create(body: SubmitIn, request: Request):
     ctx = ctx_of(request)
     root = await validate_target(ctx, body.url)
+    check_submit_rate(request)
     site, token, run_id = submit(ctx, root, body.render_mode)
     if not token:
         return JSONResponse({"site": site}, status_code=200)
@@ -159,6 +206,24 @@ def get_diff(domain: str, request: Request, frm: str = Query("previous", alias="
     except ValueError as e:
         raise ApiError(422, "bad_request", "`from` and `to` must be version numbers, 'previous', 'original' "
                                            "or 'latest'.") from e
+
+
+@router.post("/sites/{domain:path}/crawl", status_code=202)
+async def crawl(domain: str, request: Request):  # async: the background task needs the event loop
+    """Crawl now: a full live re-crawl (never the fingerprint shortcut). Needs the manage token."""
+    return {"run_id": crawl_now(request, require_owner(request, domain))}
+
+
+@router.post("/sites/{domain:path}/runs/{run_id}/accept")
+def accept(domain: str, run_id: int, request: Request):
+    """Publish a held update after reviewing it (the safety guard held it because pages dropped sharply)."""
+    ctx = ctx_of(request)
+    site = require_owner(request, domain)
+    try:
+        number = sites.accept_held(ctx, site, run_id)
+    except sites.NotFound as e:
+        raise ApiError(404, "not_found", str(e)) from e
+    return {"version": number}
 
 
 @router.post("/sites/{domain:path}/publish")

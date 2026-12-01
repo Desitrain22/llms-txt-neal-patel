@@ -14,6 +14,8 @@
     </div>
     {% if owner %}
     <div class="row">
+      <form method="post" action="/sites/{{ site.domain }}/crawl"><button class="btn" {{ 'disabled' if site.status == 'running' }}
+        title="A full live re-crawl, right now">Crawl now</button></form>
       {% if not site.published_at and version %}
       <form method="post" action="/sites/{{ site.domain }}/publish"><button class="btn primary">Publish</button></form>
       {% endif %}
@@ -30,7 +32,23 @@
 </div>
 {% endif %}
 
-{% if row.held_reason %}<div class="notice" style="background:var(--warn-bg);border-color:#f3d98b"><b>Update held for review.</b> {{ row.held_reason }}</div>{% endif %}
+{% if notice %}<div class="notice">{{ notice }}</div>{% endif %}
+
+{% if row.held_reason %}
+<div class="notice" style="background:var(--warn-bg);border-color:#f3d98b">
+  <b>Update held for review.</b> {{ row.held_reason }}
+  {% if held %}
+  <div class="row" style="margin-top:10px">
+    <span class="muted">The held update would change:</span>
+    {% if held.summary.added %}<span class="chip add">+{{ held.summary.added }}</span>{% endif %}
+    {% if held.summary.removed %}<span class="chip del">−{{ held.summary.removed }}</span>{% endif %}
+    {% if held.summary.changed %}<span class="chip chg">~{{ held.summary.changed }}</span>{% endif %}
+    {% if owner %}<form method="post" action="/sites/{{ site.domain }}/runs/{{ held.run.id }}/accept">
+      <button class="btn small primary">Accept update</button></form>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
 
 {% if run and run.status == 'running' %}
   {% with log = (run.log | fromjson)[-14:], domain = site.domain %}{% include "partials/progress.html" %}{% endwith %}

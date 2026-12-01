@@ -140,3 +140,15 @@ def add_version(ctx: Ctx, site_id: int, doc: Doc, content: str, run_id: int | No
     return db.ex(ctx.conn, "INSERT INTO versions(site_id, number, content, items, changes, run_id, created_at) "
                  "VALUES (?,?,?,?,?,?,?)", site_id, number, content, db.dumps(doc.to_dict()),
                  db.dumps(page_diff(prev_doc, doc)), run_id, db.now_iso())
+
+
+def accept_held(ctx: Ctx, site: sqlite3.Row, run_id: int) -> int:
+    """The owner reviewed a held update and accepts it: publish the stored candidate as the next version."""
+    run = db.q1(ctx.conn, "SELECT * FROM runs WHERE id=? AND site_id=? AND status='held'", run_id, site["id"])
+    if not run or not run["candidate"]:
+        raise NotFound(f"Run {run_id} has no held update to accept.")
+    candidate = db.loads(run["candidate"])
+    version_id = add_version(ctx, site["id"], Doc.from_dict(candidate["doc"]), candidate["content"], run_id)
+    db.ex(ctx.conn, "UPDATE runs SET status='accepted', version_id=? WHERE id=?", version_id, run_id)
+    db.ex(ctx.conn, "UPDATE sites SET held_reason=NULL WHERE id=?", site["id"])
+    return db.q1(ctx.conn, "SELECT number FROM versions WHERE id=?", version_id)["number"]

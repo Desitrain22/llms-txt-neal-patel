@@ -10,7 +10,7 @@ from tests.test_crawler import acme
 
 def client_for(tmp_path, pages=None, **kw):
     settings = Settings(db_path=str(tmp_path / "api.db"), allow_private_hosts=kw.pop("allow_private_hosts", True),
-                        rate_per_domain=1000.0, tick_s=3600, **kw)
+                        rate_per_domain=1000.0, tick_s=3600, render_enabled=False, **kw)
     return TestClient(create_app(settings, transport=site_transport(pages or acme())))
 
 
@@ -137,3 +137,60 @@ def test_site_page_shows_changes_and_timeline_chips(tmp_path):
         assert "vs original v1" in page and "diff" in page
         partial = c.get("/sites/acme.test/diff?from=original&to=2").text
         assert 'class="ln del"' in partial and "v1 → v2" in partial
+
+
+def test_crawl_requires_token(tmp_path):
+    with client_for(tmp_path) as c:
+        c.post("/api/sites", json={"url": "acme.test"})
+        wait_for_run(c, "acme.test")
+        r = c.post("/api/sites/acme.test/crawl")
+        assert r.status_code == 401 and r.json()["error"]["code"] == "unauthorized"
+
+
+def test_crawl_now_twice_returns_409(tmp_path):
+    with client_for(tmp_path) as c:
+        first = c.post("/api/sites", json={"url": "acme.test"})
+        auth = {"Authorization": f"Bearer {token_of(first)}"}
+        r = c.post("/api/sites/acme.test/crawl", headers=auth)  # the submit crawl is still running
+        assert r.status_code == 409
+        assert r.json()["error"]["run_id"] == first.json()["run_id"]
+
+
+def test_crawl_now_starts_a_run_then_rate_limits(tmp_path):
+    with client_for(tmp_path) as c:
+        auth = {"Authorization": f"Bearer {token_of(c.post('/api/sites', json={'url': 'acme.test'}))}"}
+        wait_for_run(c, "acme.test")
+        r = c.post("/api/sites/acme.test/crawl", headers=auth)
+        assert r.status_code == 202 and r.json()["run_id"]
+        wait_for_run(c, "acme.test")
+        again = c.post("/api/sites/acme.test/crawl", headers=auth)
+        assert again.status_code == 429 and again.json()["error"]["code"] == "rate_limited"
+
+
+def test_submit_rate_limited(tmp_path):
+    with client_for(tmp_path, submit_limit_per_hour=2) as c:
+        assert c.post("/api/sites", json={"url": "a.test"}).status_code == 201
+        assert c.post("/api/sites", json={"url": "b.test"}).status_code == 201
+        r = c.post("/api/sites", json={"url": "c.test"})
+        assert r.status_code == 429 and r.json()["error"]["code"] == "rate_limited"
+
+
+def test_web_crawl_now_button_and_held_accept(tmp_path):
+    pages = acme()
+    with client_for(tmp_path, pages=pages) as c:
+        token = token_of(c.post("/api/sites", json={"url": "acme.test"}))
+        wait_for_run(c, "acme.test")
+        assert c.post("/sites/acme.test/crawl", follow_redirects=False).status_code == 403  # no token
+        owner_page = c.get(f"/sites/acme.test/manage?token={token}")
+        assert "Crawl now" in owner_page.text  # cookie now set for the owner
+        for url in list(pages):
+            if url not in ("https://acme.test/", "https://acme.test/robots.txt"):
+                pages[url] = (403, "blocked")
+        r = c.post("/sites/acme.test/crawl", follow_redirects=False)
+        assert r.status_code == 303
+        wait_for_run(c, "acme.test")
+        page = c.get("/sites/acme.test").text
+        assert "Update held for review" in page and "Accept update" in page
+        run_id = c.get("/api/sites/acme.test/runs").json()["runs"][0]["id"]
+        assert c.post(f"/sites/acme.test/runs/{run_id}/accept", follow_redirects=False).status_code == 303
+        assert c.get("/api/sites/acme.test").json()["latest_version"]["number"] == 2
