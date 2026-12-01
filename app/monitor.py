@@ -5,7 +5,9 @@ from datetime import datetime, timedelta, timezone
 from app import db, sites
 from app.context import Ctx
 from app.crawler import crawl
+from app.diff import page_diff
 from app.generator import build_doc, render
+from app.models import Doc
 
 _TASKS: set[asyncio.Task] = set()  # keep references so background runs aren't garbage-collected
 LOG_LINES = 50
@@ -22,10 +24,12 @@ def _ago(seconds: float) -> str:
 
 
 def begin_run(ctx: Ctx, site_id: int, trigger: str) -> int:
-    """Take the site's lease atomically and open a run row. Raises AlreadyRunning if one is in progress."""
+    """Take the site's lease atomically and open a run row. Raises AlreadyRunning if one is in progress.
+
+    The UPDATE succeeds only if nobody holds the lease (or the holder's lease went stale after a crash)."""
     now = db.now_iso()
-    got = db.ex(ctx.conn, "UPDATE sites SET checking_since=? WHERE id=? AND (checking_since IS NULL OR checking_since<?)",
-                now, site_id, _ago(ctx.settings.lease_s))
+    got = db.ex(ctx.conn, "UPDATE sites SET checking_since=? WHERE id=? "
+                "AND (checking_since IS NULL OR checking_since<?)", now, site_id, _ago(ctx.settings.lease_s))
     if not got:
         active = db.q1(ctx.conn, "SELECT id FROM runs WHERE site_id=? AND status='running' ORDER BY id DESC LIMIT 1",
                        site_id)
@@ -63,13 +67,10 @@ async def execute_run(ctx: Ctx, run_id: int) -> None:
         doc = build_doc(result, sites.load_overrides(ctx, site["id"]), site["name_override"], site["summary_override"])
         content = render(doc)
         latest = sites.latest_version(ctx, site["id"])
-        if latest and latest["content"] == content:
-            _finish(ctx, run_id, "no_change")
+        if latest and not page_diff(Doc.from_dict(db.loads(latest["items"])), doc):
+            _finish(ctx, run_id, "no_change")  # same pages, titles, descriptions, sections: ordering noise only
             return
-        number = (latest["number"] + 1) if latest else 1
-        version_id = db.ex(ctx.conn, "INSERT INTO versions(site_id, number, content, items, run_id, created_at) "
-                           "VALUES (?,?,?,?,?,?)", site["id"], number, content, db.dumps(doc.to_dict()), run_id,
-                           db.now_iso())
+        version_id = sites.add_version(ctx, site["id"], doc, content, run_id)
         _finish(ctx, run_id, "published", version_id=version_id)
     except Exception as e:  # noqa: BLE001 — a run must always end with a recorded outcome
         _finish(ctx, run_id, "failed", error=f"{type(e).__name__}: {e}")

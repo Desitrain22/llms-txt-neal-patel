@@ -95,3 +95,45 @@ def test_web_submit_bad_url_shows_error(tmp_path):
     with client_for(tmp_path, allow_private_hosts=False) as c:
         r = c.post("/submit", data={"url": "http://10.0.0.1/", "render_mode": "auto"})
         assert r.status_code == 422 and "non-public" in r.text
+
+
+def add_edited_version(app_client, domain, mutate):
+    """Create the next version by editing the latest Doc in-process (stands in for a re-crawl)."""
+    from app import db, sites
+    from app.generator import render
+    from app.models import Doc
+    ctx = app_client.app.state.ctx
+    site = sites.get_site(ctx, domain)
+    doc = Doc.from_dict(db.loads(sites.latest_version(ctx, site["id"])["items"]))
+    mutate(doc)
+    return sites.add_version(ctx, site["id"], doc, render(doc), None)
+
+
+def test_diff_api_previous_and_original(tmp_path):
+    with client_for(tmp_path) as c:
+        c.post("/api/sites", json={"url": "acme.test"})
+        wait_for_run(c, "acme.test")
+        add_edited_version(c, "acme.test", lambda d: d.sections[0].items.pop())
+        add_edited_version(c, "acme.test", lambda d: setattr(d, "summary", "New summary."))
+        prev = c.get("/api/sites/acme.test/diff").json()
+        assert (prev["from_version"], prev["to_version"]) == (2, 3)
+        assert prev["summary"]["changed"] == 1 and prev["summary"]["removed"] == 0
+        orig = c.get("/api/sites/acme.test/diff?from=original").json()
+        assert (orig["from_version"], orig["to_version"]) == (1, 3)
+        assert orig["summary"]["removed"] == 1
+        assert any(line["op"] == "-" for h in orig["hunks"] for line in h["lines"])
+        first = c.get("/api/sites/acme.test/diff?to=1").json()
+        assert first["from_version"] is None and first["summary"]["added"] >= 3
+        assert c.get("/api/sites/acme.test/diff?to=9").status_code == 404
+        assert c.get("/api/sites/acme.test/diff?from=abc").status_code == 422
+
+
+def test_site_page_shows_changes_and_timeline_chips(tmp_path):
+    with client_for(tmp_path) as c:
+        c.post("/api/sites", json={"url": "acme.test"})
+        wait_for_run(c, "acme.test")
+        add_edited_version(c, "acme.test", lambda d: d.sections[0].items.pop())
+        page = c.get("/sites/acme.test").text
+        assert "vs original v1" in page and "diff" in page
+        partial = c.get("/sites/acme.test/diff?from=original&to=2").text
+        assert 'class="ln del"' in partial and "v1 → v2" in partial

@@ -6,7 +6,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import api, db, web
+from app import api, db, demo, web
 from app.config import Settings, get_settings
 from app.context import Ctx
 from app.render import Renderer
@@ -36,6 +36,7 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
     api.install_error_handlers(app)
     app.include_router(api.router)
     app.include_router(web.router)
+    app.include_router(demo.router)
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict:

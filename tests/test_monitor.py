@@ -84,3 +84,19 @@ async def test_publish_schedules_next_check(make_ctx):
     sites.publish(ctx, sites.get_site(ctx, "acme.test"))
     site = sites.get_site(ctx, "acme.test")
     assert site["published_at"] and site["next_check_at"] > site["published_at"]
+
+
+async def test_reorder_only_is_no_change(make_ctx):
+    pages = acme()
+    ctx = make_ctx(pages)
+    site, _ = new_site(ctx)
+    await run_check(ctx, site["id"], "submit")
+    # Same pages, same text; a new homepage link lifts the old post past Terms, so Optional reorders.
+    from tests.conftest import page
+    from tests.test_crawler import FOOT, NAV
+    pages["https://acme.test/"] = page("Acme | Payments", '<p>Acme is a payments platform for online marketplaces.</p>'
+                                       '<a href="/blog">Blog</a><a href="/blog/2019/old-post">Old post</a>',
+                                       desc="Payments for marketplaces.", nav=NAV, footer=FOOT)
+    run_id = await run_check(ctx, site["id"], "manual")
+    assert db.q1(ctx.conn, "SELECT status FROM runs WHERE id=?", run_id)["status"] == "no_change"
+    assert db.q1(ctx.conn, "SELECT COUNT(*) n FROM versions")["n"] == 1

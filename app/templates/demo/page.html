@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.title }}</title>
+  <meta name="description" content="{{ page.desc }}">
+  <meta property="og:site_name" content="Acme Cloud">
+  <style>
+    body { margin: 0; font: 16px/1.6 -apple-system, "Segoe UI", Arial, sans-serif; color: #1d1d1f; background: #fbfaf7; }
+    .demo { background: #fff3c4; border-bottom: 1px solid #f0d97a; padding: 8px 20px; font-size: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .demo button, .demo a.btn { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid #b38f00; background: #fff; cursor: pointer; color: #1d1d1f; text-decoration: none; }
+    header, main, footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; height: 64px; }
+    header a { color: #1d1d1f; text-decoration: none; margin-left: 18px; }
+    .logo { font-weight: 800; color: #0a7d55 !important; margin-left: 0 !important; }
+    main { padding: 48px 20px; } h1 { font-size: 40px; margin: 0 0 12px; }
+    main a { color: #0a7d55; margin-right: 16px; }
+    footer { border-top: 1px solid #e6e2d6; padding: 20px; font-size: 14px; } footer a { color: #6b665a; margin-right: 16px; }
+  </style>
+</head>
+<body>
+  <aside class="demo">
+    <b>Demo site</b> · revision r{{ rev }} of {{ revisions }}
+    <form method="post" action="{{ base }}/_next" style="margin:0"><button type="submit">Advance to next revision</button></form>
+    <a class="btn" href="{{ generate_url }}">Generate llms.txt for this site</a>
+  </aside>
+  <header>
+    <a class="logo" href="{{ base }}/">Acme Cloud</a>
+    <nav>{% for text, path in page.nav %}<a href="{{ base }}{{ path }}">{{ text }}</a>{% endfor %}</nav>
+  </header>
+  <main>
+    <h1>{{ page.title.split(' | ')[0] }}</h1>
+    <p>{{ page.desc }}</p>
+    {% for text, path in page.body %}<a href="{{ base }}{{ path }}">{{ text }}</a>{% endfor %}
+  </main>
+  <footer>{% for text, path in page.footer %}<a href="{{ base }}{{ path }}">{{ text }}</a>{% endfor %}</footer>
+</body>
+</html>

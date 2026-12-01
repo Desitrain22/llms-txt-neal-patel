@@ -128,8 +128,8 @@ function designSlide() {
 // Build status: update as PRs merge. state: "done" | "next" | "todo"
 const PLAN = [
   ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
-  ["Submit, live progress, hosting", "done"], ["JS render fallback", "done"], ["Diffs + demo site", "next"],
-  ["Monitor loop + guard", "todo"], ["Owner editor", "todo"], ["Agent test", "todo"],
+  ["Submit, live progress, hosting", "done"], ["JS render fallback", "done"], ["Diffs + demo site", "done"],
+  ["Monitor loop + guard", "next"], ["Owner editor", "todo"], ["Agent test", "todo"],
   ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
 ];
 function planSlide() {
@@ -171,6 +171,44 @@ function outputSlide() {
   });
 }
 
+function diffSlide() {
+  const s = content("Proof of every update: diffs against v1", "D5 and D10. The first crawl is v1, the baseline. Every sweep is recorded, including those with no change. Each new version can be compared with the previous version or with the original. The API returns the deltas as data (line hunks plus page-level changes), and the UI renders them in green and red. A version is created only when pages, titles, descriptions or sections change, never for reordering noise. Demo: the built-in Acme Cloud site has three revisions to step through live.");
+  const rows = [
+    ["v1", "submit", "+12", "baseline: first crawl"],
+    ["v2", "scheduled", "+2  ~1", "Teams pricing, Webhooks docs; pricing copy edited"],
+    ["v3", "Crawl now", "−1  ~1", "Careers removed; Product renamed Platform"],
+  ];
+  rows.forEach(([v, trig, chips, what], i) => {
+    const y = 1.6 + i * 0.95;
+    card(s, M, y, 6.6, 0.8, i === 2 ? "EEF3FF" : SOFT);
+    txt(s, v, { x: M + 0.25, y: y + 0.22, w: 0.6, h: 0.4, fontSize: 18, bold: true, color: i === 2 ? BLUE : INK });
+    txt(s, trig, { x: M + 0.9, y: y + 0.26, w: 1.3, h: 0.35, fontSize: 12, color: MUTED });
+    txt(s, chips, { x: M + 2.2, y: y + 0.24, w: 1.2, h: 0.35, fontSize: 14, bold: true, color: GREEN });
+    txt(s, what, { x: M + 3.4, y: y + 0.26, w: 3.1, h: 0.35, fontSize: 12, color: MUTED });
+  });
+  const diff = [["  ## Get started", INK, PAPER], ["- [Pricing](…/pricing): Free for hobby… Pro at $20/month.", "B42318", "FFEBE9"],
+    ["+ [Pricing](…/pricing): …Teams from $50/month with SSO.", GREEN, "E6FFED"],
+    ["+ [Teams pricing](…/pricing/teams): Shared projects, SSO…", GREEN, "E6FFED"],
+    ["  ## Company", INK, PAPER], ["- [Careers](…/careers): Join the team building Acme Cloud.", "B42318", "FFEBE9"]];
+  diff.forEach(([line, color, fill], i) => {
+    const y = 4.65 + i * 0.36;
+    s.addShape(pres.shapes.RECTANGLE, { x: M, y, w: 6.6, h: 0.34, fill: { color: fill }, line: { color: fill } });
+    txt(s, line, { x: M + 0.15, y: y + 0.06, w: 6.4, h: 0.26, fontFace: "Courier New", fontSize: 10.5, color });
+  });
+  const points = [
+    ["Every sweep is recorded", "Even 'no change': you can see the system is alive"],
+    ["vs previous · vs original v1", "One toggle: what this sweep changed, or total drift"],
+    ["Deltas are data", "GET /api/sites/{site}/diff → hunks + page changes"],
+    ["No noise versions", "Reordering alone never creates a version"],
+  ];
+  points.forEach(([h, b], i) => {
+    const y = 1.6 + i * 1.25;
+    badge(s, i + 1, 7.7, y, i === 1 ? BLUE : INK);
+    txt(s, h, { x: 8.35, y: y + 0.02, w: 4.4, h: 0.4, fontSize: 16, bold: true });
+    txt(s, b, { x: 8.35, y: y + 0.45, w: 4.4, h: 0.6, fontSize: 13, color: MUTED });
+  });
+}
+
 function renderSlide() {
   const s = content("Sites built entirely in JavaScript", "D4. Fetch plain HTML first because it's fast and cheap. Only when a page looks like an empty JS shell (thin text and no links, or an empty #root) do we load it in headless Chromium. An owner can force rendering for every page with the Always toggle. Chromium runs inside our SSRF gate: every sub-request is checked, and images, fonts and media are blocked.");
   const stats = [["0", "routes with plain HTTP", MUTED], ["20", "routes with Auto rendering", BLUE]];
@@ -203,6 +241,7 @@ userSlide();
 designSlide();
 outputSlide();
 renderSlide();
+diffSlide();
 planSlide();
 
 // Write, then drop ZIP folder entries (some cloud viewers refuse decks that contain them).
