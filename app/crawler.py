@@ -12,6 +12,7 @@ from app.context import Ctx
 from app.db import now_iso
 from app.extract import parse_page
 from app.models import CrawlResult, Page, PageInfo
+from app.render import looks_empty
 from app.safety import Fetched, UnsafeURL, in_scope, safe_get, scope_path, site_key, strip_www
 
 ACTION_WORDS = {
@@ -163,12 +164,25 @@ async def read_sitemaps(ctx: Ctx, urls: list[str]) -> list[tuple[str, str]]:
 async def fetch_page(ctx: Ctx, url: str, render_mode: str) -> tuple[Fetched, PageInfo | None, bool]:
     """Fetch one page; returns (fetched, parsed info or None if not HTML/OK, rendered?).
 
-    Rendering hook: JS rendering (render.py) plugs in here — see PR 5.
+    Plain HTTP first. In "always" mode, or when the page looks like an empty JS shell, re-load it in
+    Chromium (render.py). If rendering fails we keep the plain-HTML result rather than lose the page.
     """
     f = await safe_get(ctx.client, url, ctx.settings)
     if f.status != 200 or "html" not in f.content_type:
         return f, None, False
-    return f, parse_page(f.text, f.url), False
+    info = parse_page(f.text, f.url)
+    if ctx.renderer and (render_mode == "always" or looks_empty(info, same_site_links(info, f.url))):
+        try:
+            html = await ctx.renderer.render(f.url, ctx.settings)
+            return f, parse_page(html, f.url), True
+        except Exception:  # noqa: BLE001 — fall back to what plain HTTP gave us
+            pass
+    return f, info, False
+
+
+def same_site_links(info: PageInfo, page_url: str) -> int:
+    host = strip_www(urlsplit(page_url).hostname or "")
+    return sum(1 for link in info.links if in_scope(link.url, {host}))
 
 
 def best_description(info: PageInfo) -> str:
