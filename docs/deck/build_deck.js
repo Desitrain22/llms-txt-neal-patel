@@ -1,0 +1,163 @@
+// Builds llms-txt-deck.pptx. Every PR that changes the product updates the SLIDES below (AGENTS.md).
+// Palette from tryprofound.com/brand: black, white, Profound Blue. Arial everywhere (renders identically on any laptop).
+const pptxgen = require("pptxgenjs");
+
+const INK = "000000", PAPER = "FFFFFF", BLUE = "376CFF", MUTED = "5B5F66", SOFT = "F3F4F6", LINE = "E6E7EA";
+const GREEN = "0F7B3E", AMBER = "9A6700";
+const FONT = "Arial";
+const W = 13.333, H = 7.5, M = 0.6;
+
+const pres = new pptxgen();
+pres.layout = "LAYOUT_WIDE";
+pres.title = "llms.txt Generator";
+pres.author = "Neal Patel";
+pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
+
+pres.defineSlideMaster({
+  title: "DARK",
+  background: { color: INK },
+  objects: [{ text: { text: "llms.txt Generator  ·  Neal Patel", options: { x: M, y: H - 0.55, w: 6, h: 0.3, fontFace: FONT, fontSize: 10, color: "9AA0A6", margin: 0 } } }],
+});
+pres.defineSlideMaster({
+  title: "CONTENT",
+  background: { color: PAPER },
+  objects: [
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 0.45, w: W - 2 * M, h: 0.8, fontFace: FONT, fontSize: 32, bold: true, color: INK, margin: 0, valign: "top" }, text: "" } },
+    { text: { text: "llms.txt Generator  ·  Neal Patel", options: { x: M, y: H - 0.5, w: 6, h: 0.3, fontFace: FONT, fontSize: 10, color: "9AA0A6", margin: 0 } } },
+  ],
+  slideNumber: { x: W - M - 0.5, y: H - 0.5, w: 0.5, h: 0.3, fontFace: FONT, fontSize: 10, color: "9AA0A6", align: "right" },
+});
+
+// ---------- helpers ----------
+function txt(slide, text, o) {
+  slide.addText(text, Object.assign({ fontFace: FONT, color: INK, margin: 0, isTextBox: true, valign: "top" }, o));
+}
+function card(slide, x, y, w, h, fill = SOFT) {
+  slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, fill: { color: fill }, line: { color: fill }, rectRadius: 0.12 });
+}
+function badge(slide, n, x, y, color = BLUE) {
+  slide.addShape(pres.shapes.OVAL, { x, y, w: 0.46, h: 0.46, fill: { color }, line: { color } });
+  txt(slide, String(n), { x, y: y + 0.08, w: 0.46, h: 0.3, fontSize: 14, bold: true, color: PAPER, align: "center" });
+}
+function content(title, notes) {
+  const s = pres.addSlide({ masterName: "CONTENT" });
+  s.addText(title, { placeholder: "title" });
+  if (notes) s.addNotes(notes);
+  return s;
+}
+
+// ---------- slides ----------
+function titleSlide() {
+  const s = pres.addSlide({ masterName: "DARK" });
+  txt(s, "Take-home for Profound", { x: M, y: 1.7, w: 8, h: 0.4, fontSize: 16, color: BLUE, bold: true });
+  txt(s, "llms.txt Generator", { x: M, y: 2.2, w: 11, h: 1.1, fontSize: 54, bold: true, color: PAPER });
+  txt(s, "Drop in a URL. Get a curated, hosted llms.txt that keeps itself current.", { x: M, y: 3.45, w: 10, h: 0.6, fontSize: 22, color: "C9CCD1" });
+  txt(s, "Presented by Neal Patel", { x: M, y: 5.2, w: 6, h: 0.4, fontSize: 16, color: PAPER });
+  s.addNotes("Open with the one-line pitch. This talk covers the ambiguities in the prompt, the positions I took, the architecture, a live demo, and what production would need.");
+}
+
+function problemSlide() {
+  const s = content("Agents read sites built for humans", "llms.txt is a curated map for AI agents: a short markdown file of the routes that matter. The hard parts are curation (what matters?) and freshness (sites change). Both are ongoing work nobody wants to own, which is the opening for Profound.");
+  const cols = [
+    ["Noisy", "Pages are built for people: nav chrome, scripts, cookie banners. Every wasted token costs an agent time and money."],
+    ["Uncurated", "sitemap.xml lists everything. An agent needs the few routes that answer: sign up? pricing? docs? support?"],
+    ["Stale", "A hand-written llms.txt is right the day it ships. Then the site changes and nobody updates it."],
+  ];
+  cols.forEach(([h, b], i) => {
+    const x = M + i * 4.1;
+    card(s, x, 1.6, 3.85, 3.6);
+    txt(s, h, { x: x + 0.3, y: 1.9, w: 3.3, h: 0.5, fontSize: 22, bold: true, color: i === 2 ? BLUE : INK });
+    txt(s, b, { x: x + 0.3, y: 2.55, w: 3.3, h: 2.4, fontSize: 15, color: MUTED });
+  });
+  txt(s, "Goal: take curation and freshness off the brand's plate entirely.", { x: M, y: 5.65, w: 12, h: 0.5, fontSize: 18, bold: true });
+}
+
+function ambiguitySlide() {
+  const s = content("The prompt is open on purpose: the positions I took", "A forward-deployed engineer names the ambiguity, picks a position, and says why. These six had the biggest effect on what got built. Each is a numbered decision in DECISIONS.md.");
+  const rows = [
+    ["Who is the user?", "A marketer or agency managing several sites: Profound's customer (D1)"],
+    ["What does \"update\" mean when we don't own the site?", "We host the canonical file and keep it current; the owner adds one redirect (D1)"],
+    ["What counts as a \"key page\"?", "Agent utility: what can I do here and where? Deterministic, explainable rules (D2)"],
+    ["Who has the final say?", "The owner reviews once; after that, updates are automatic and keep their edits (D3)"],
+    ["\"A large variety of websites\"", "Plain fetch first, headless browser only when a page looks empty, with an Always toggle (D4)"],
+    ["How do you prove it updates?", "Every sweep is diffed against the previous version and the original v1 (D5, D10)"],
+  ];
+  const y0 = 1.55, rh = 0.78;
+  rows.forEach(([q, a], i) => {
+    const y = y0 + i * rh;
+    if (i % 2 === 0) card(s, M, y - 0.06, W - 2 * M, rh - 0.06);
+    txt(s, q, { x: M + 0.25, y: y + 0.12, w: 4.6, h: 0.5, fontSize: 15, bold: true });
+    txt(s, a, { x: M + 5.0, y: y + 0.12, w: 7.0, h: 0.5, fontSize: 15, color: MUTED });
+  });
+}
+
+function userSlide() {
+  const s = content("Profound hosts and owns the whole job", "D1 and D3. The owner's only ongoing task is zero: one redirect at install, one optional review. Everything after is ours: crawl, generate, host, monitor, regenerate.");
+  const steps = [
+    ["Drop a URL", "We crawl live and propose a sectioned llms.txt in under a minute."],
+    ["Review once", "Rename, reorder, hide, re-section. Publish to a stable hosted URL."],
+    ["Install once", "One redirect from yoursite.com/llms.txt to the hosted copy."],
+    ["Forget about it", "Daily checks, re-crawl on change, edits preserved, every update diffed."],
+  ];
+  steps.forEach(([h, b], i) => {
+    const x = M + i * 3.07;
+    card(s, x, 1.8, 2.85, 3.3, i === 3 ? "EEF3FF" : SOFT);
+    badge(s, i + 1, x + 0.3, 2.1, i === 3 ? BLUE : INK);
+    txt(s, h, { x: x + 0.3, y: 2.8, w: 2.3, h: 0.5, fontSize: 19, bold: true });
+    txt(s, b, { x: x + 0.3, y: 3.35, w: 2.35, h: 1.6, fontSize: 14, color: MUTED });
+  });
+  txt(s, "No login for the take-home: a private manage link gates edits; the hosted file is public by nature.", { x: M, y: 5.6, w: 12, h: 0.5, fontSize: 14, color: MUTED });
+}
+
+function designSlide() {
+  const s = content("Design at a glance", "Four choices that shape everything else. Rules over an LLM for generation (explainable, free, deterministic); the LLM is used only to test the output.");
+  const cards = [
+    ["Utility-first rules", "Rank pages by nav/footer placement, sitemap, depth, inlinks and action words. Section by what an agent can do: Get started, Docs & API, Product…"],
+    ["Review once, then automatic", "Owner edits are stored as overrides keyed by URL and re-applied to every fresh crawl."],
+    ["Render only when needed", "Fetch HTML first; fall back to headless Chromium when a page is an empty JS shell."],
+    ["Never overwrite good with broken", "A failed crawl or a >50% item drop is held for review; the live file is untouched."],
+  ];
+  cards.forEach(([h, b], i) => {
+    const x = M + (i % 2) * 6.15, y = 1.55 + Math.floor(i / 2) * 2.35;
+    card(s, x, y, 5.95, 2.15);
+    txt(s, h, { x: x + 0.3, y: y + 0.25, w: 5.3, h: 0.45, fontSize: 19, bold: true, color: i === 3 ? BLUE : INK });
+    txt(s, b, { x: x + 0.3, y: y + 0.8, w: 5.35, h: 1.2, fontSize: 14, color: MUTED });
+  });
+}
+
+// Build status: update as PRs merge. state: "done" | "next" | "todo"
+const PLAN = [
+  ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "next"], ["Generator + validator", "todo"],
+  ["Submit, live progress, hosting", "todo"], ["JS render fallback", "todo"], ["Diffs + demo site", "todo"],
+  ["Monitor loop + guard", "todo"], ["Owner editor", "todo"], ["Agent test", "todo"],
+  ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
+];
+function planSlide() {
+  const s = content("Shipped as 11 reviewed PRs", "Each PR carries before/after screenshots, a Mermaid code-flow diagram and a deck update, and is merged with a merge commit so the history tells the story.");
+  PLAN.forEach(([label, state], i) => {
+    const col = i < 6 ? 0 : 1, row = i < 6 ? i : i - 6;
+    const x = M + col * 6.15, y = 1.5 + row * 0.78;
+    const color = state === "done" ? GREEN : state === "next" ? BLUE : "9AA0A6";
+    badge(s, i + 1, x, y, color);
+    txt(s, label, { x: x + 0.65, y: y + 0.08, w: 4.3, h: 0.35, fontSize: 16, bold: state !== "todo", color: state === "todo" ? MUTED : INK });
+    txt(s, state === "done" ? "merged" : state === "next" ? "in progress" : "", { x: x + 4.6, y: y + 0.1, w: 1.3, h: 0.3, fontSize: 12, color, bold: true });
+  });
+}
+
+titleSlide();
+problemSlide();
+ambiguitySlide();
+userSlide();
+designSlide();
+planSlide();
+
+// Write, then drop ZIP folder entries (some cloud viewers refuse decks that contain them).
+const OUT = __dirname + "/llms-txt-deck.pptx";
+pres.write({ outputType: "nodebuffer" }).then(async (buf) => {
+  const JSZip = require("jszip");
+  const zip = await JSZip.loadAsync(buf);
+  Object.keys(zip.files).filter((n) => zip.files[n].dir).forEach((n) => zip.remove(n));
+  const out = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  require("fs").writeFileSync(OUT, out);
+  console.log("wrote", OUT);
+});

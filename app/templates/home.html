@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>Give AI agents a map of your site.</h1>
+  <p class="lede">Drop in a URL. We crawl it, propose an <a href="https://llmstxt.org/">llms.txt</a> organised around what an agent can <em>do</em> there, host it at a stable URL, and keep it current as your site changes.</p>
+  <form class="submit" method="post" action="/submit">
+    <input type="text" name="url" placeholder="https://example.com" required autofocus aria-label="Website URL">
+    <label class="toggle" title="Auto renders JavaScript only when a page looks empty; Always renders every page.">
+      <span>Render JavaScript</span>
+      <select name="render_mode" aria-label="Render JavaScript">
+        <option value="auto" selected>Auto</option>
+        <option value="always">Always</option>
+      </select>
+    </label>
+    <button class="btn primary" type="submit">Generate llms.txt</button>
+  </form>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Tracked sites</h2></div>
+  {% if sites %}
+  {% include "partials/dashboard.html" %}
+  {% else %}
+  <p class="empty">No sites yet. Submit one above, or try the <a href="/demo/acme/">demo site</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}
