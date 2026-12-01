@@ -1,0 +1,14 @@
+# The image only copies requirements.txt and app/, so keep everything else out of the build context.
+.git
+.github
+.venv
+.env
+.claude
+.superpowers
+.pytest_cache
+.ruff_cache
+**/__pycache__
+data
+docs
+tests
+scripts

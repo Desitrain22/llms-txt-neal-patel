@@ -55,6 +55,34 @@ Try it in about two minutes:
 
 ## Quick start
 
+### With Docker: one command
+
+Requires only Docker (Docker Desktop, or Docker Engine with the Compose plugin).
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8000>. That's everything: [`compose.yaml`](compose.yaml) builds the same
+[`Dockerfile`](Dockerfile) production runs (Python, the app and Chromium for the JS-rendering fallback) and keeps
+the SQLite database in a Docker volume, so your sites and versions survive restarts. Nothing else to install or
+configure. Locally it also turns on `ALLOW_PRIVATE_HOSTS`, so the [demo site](http://localhost:8000/demo/acme/)
+works straight away (the port is bound to `127.0.0.1` only, for that reason).
+
+```bash
+python scripts/smoke.py           # optional: submit the demo site, crawl, publish and print the hosted file
+docker compose down               # stop (data is kept)
+docker compose down -v            # stop and wipe the database
+PORT=9000 docker compose up       # if 8000 is taken (PowerShell: $env:PORT=9000; docker compose up)
+```
+
+Optional settings are read from your shell or a `.env` file next to `compose.yaml`: `ANTHROPIC_API_KEY` enables
+the agent test, `OWNER_TOKENS=false` turns on open mode, and `REVIEW_BEFORE_PUBLISH=true` brings back the draft
+step. CI runs this exact stack on every PR (the `docker` job
+in [`ci.yml`](.github/workflows/ci.yml)).
+
+### Without Docker
+
 Requires Python 3.12.
 
 ```bash
@@ -313,7 +341,8 @@ app/
   models.py      Dataclasses passed between the crawler, generator, diff and storage
   templates/     Jinja2 pages and partials
   static/        One CSS file, app.js (tabs, copy, download) and editor.js (the owner's drag-and-drop editor)
-scripts/         generate.py (crawl from the CLI) and capture.py (PR screenshots and GIFs)
+scripts/         generate.py (crawl from the CLI), capture.py (PR screenshots and GIFs), smoke.py (end-to-end check)
+compose.yaml     One-command local run: the production Dockerfile plus a volume for SQLite
 tests/           pytest suite; fake sites via httpx.MockTransport and saved HTML fixtures
 docs/            Design spec, plan, PR evidence images and the presentation deck
 ```

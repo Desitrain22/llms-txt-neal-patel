@@ -224,6 +224,17 @@ _Format: decision → why → what we traded off._
   - **Deploy:** one container on **Railway**, built from Microsoft's
     Playwright Python base image, with a volume for SQLite. Python 3.12 is
     pinned because library wheels lag behind newer Python versions.
+  - **Local run:** `docker compose up --build` (`compose.yaml`). It builds
+    the **same Dockerfile** as production and keeps SQLite in a named
+    volume, so a reviewer needs only Docker, with no Python, Chromium or
+    database setup. It differs from production in one setting:
+    `ALLOW_PRIVATE_HOSTS=true`, so the app can crawl its own demo site on
+    localhost. That relaxes the SSRF guard (D9), so the port is published
+    on `127.0.0.1` only. CI runs the stack on every PR and drives the demo
+    through submit, crawl and publish with `scripts/smoke.py`, so the
+    one-liner can't silently rot. **Rejected:** a separate dev image or a
+    database container. SQLite is a file, and a second image would drift
+    from what Railway runs.
 - **Why:** one process, one language and one database file. Little
   infrastructure to explain, and nothing extra to deploy.
 - **Hosting: Railway (confirmed).** We rejected GitHub Pages plus Actions.
