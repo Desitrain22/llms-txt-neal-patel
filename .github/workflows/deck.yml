@@ -1,0 +1,33 @@
+# Renders the deck to PDF + PNG previews on a Linux runner (LibreOffice), for visual QA and the PR evidence.
+name: Deck
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["docs/deck/**"]
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fonts + LibreOffice
+        run: |
+          echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | sudo debconf-set-selections
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ttf-mscorefonts-installer libreoffice-impress poppler-utils > /dev/null
+      - name: Build deck
+        working-directory: docs/deck
+        run: npm ci && node build_deck.js
+      - name: Render
+        working-directory: docs/deck
+        run: |
+          soffice --headless --convert-to pdf llms-txt-deck.pptx
+          pdftoppm -png -r 80 llms-txt-deck.pdf slide
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deck-render
+          path: |
+            docs/deck/llms-txt-deck.pdf
+            docs/deck/slide-*.png
