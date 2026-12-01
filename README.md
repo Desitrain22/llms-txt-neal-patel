@@ -17,7 +17,8 @@ Every design decision and its tradeoff is recorded in [`DECISIONS.md`](DECISIONS
 - **Hosted URL.** `/s/{domain}/llms.txt` serves the latest published version as `text/plain`. An install card gives
   copy-ready snippets for Vercel, Netlify, Cloudflare and nginx, and a live **Check connection** button. ([D1](DECISIONS.md#d1-users-and-update-model-profound-hosts-and-owns-everything-option-c))
 - **Review once, then automatic.** The first crawl produces a draft, and the owner publishes it. There are no
-  accounts: the owner edits through a private manage link, and their edits are re-applied on every re-crawl.
+  accounts: the owner edits through a private manage link, where they can rename, describe, move, hide and
+  drag-to-reorder items. Edits are re-applied on every re-crawl.
   ([D3](DECISIONS.md#d3-ownership-of-the-file-review-once-then-automatic-option-b))
 - **Scheduled monitoring.** Published sites are re-checked every 24 h by default. A cheap fingerprint (robots.txt,
   sitemap and nav links) skips the full crawl when nothing structural has moved. A **safety guard** holds any update
@@ -199,6 +200,15 @@ curl -s -X POST $BASE/api/sites/example.com/publish -H "Authorization: Bearer $T
 # Crawl now (owner): 202 {run_id}; 409 with the active run_id if one is running; 429 if pressed too often
 curl -s -X POST $BASE/api/sites/example.com/crawl -H "Authorization: Bearer $TOKEN"
 
+# Owner edits (D3): replace the overrides and regenerate; a changed file becomes a new version
+curl -s -X PUT $BASE/api/sites/example.com/overrides -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"overrides": [{"url": "https://example.com/pricing", "title": "Plans and pricing", "section": "Get started"}]}'
+
+# Render JavaScript: auto | always (owner)
+curl -s -X PATCH $BASE/api/sites/example.com -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"render_mode": "always"}'
+
 # Diff: from = previous | original | N, to = latest | N
 curl -s "$BASE/api/sites/example.com/diff"
 curl -s "$BASE/api/sites/example.com/diff?from=original&to=latest"
@@ -255,13 +265,13 @@ app/
   generator.py   Pages → sections → llms.txt markdown, owner overrides applied; plus the spec validator
   diff.py        Line-level hunks (difflib) and page-level changes between two versions
   monitor.py     One check (lease → crawl → generate → guard → version), the scheduler loop, stale-run recovery
-  sites.py       Site operations shared by the API and pages: create, publish, diff, accept, connection check
+  sites.py       Site operations shared by the API and pages: create, publish, edits, diff, accept, connection check
   api.py         JSON API under /api: one error shape, token auth, rate limits
   web.py         HTML pages and HTMX partials; delegates to the same functions as api.py
   demo.py        The fictional Acme Cloud site with three revisions, used for demos and as a test fixture
   models.py      Dataclasses passed between the crawler, generator, diff and storage
   templates/     Jinja2 pages and partials
-  static/        One CSS file and a small JS file (tabs, copy, download)
+  static/        One CSS file, app.js (tabs, copy, download) and editor.js (the owner's drag-and-drop editor)
 scripts/         generate.py (crawl from the CLI) and capture.py (PR screenshots and GIFs)
 tests/           pytest suite; fake sites via httpx.MockTransport and saved HTML fixtures
 docs/            Design spec, plan, PR evidence images and the presentation deck
