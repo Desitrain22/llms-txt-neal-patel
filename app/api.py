@@ -289,6 +289,13 @@ def publish(domain: str, request: Request):
     return {"site": sites.site_dict(ctx, sites.get_site(ctx, domain))}
 
 
+@router.get("/sites/{domain:path}/connection")
+async def connection(domain: str, request: Request):
+    """Does {site}/llms.txt serve our hosted file yet (D1's one owner step)? Fetches it live."""
+    ctx = ctx_of(request)
+    return await sites.check_connection(ctx, require_site(ctx, domain))
+
+
 async def agent_test_now(request: Request, site) -> dict:
     """Owner-triggered agent test on the latest version. 503 without an API key, 409 before the first version."""
     ctx = ctx_of(request)

@@ -10,7 +10,7 @@ from app.context import Ctx
 from app.diff import line_diff, page_diff, summarize
 from app.generator import ORDER, build_doc, clean_title, render
 from app.models import CrawlResult, Doc, Override
-from app.safety import normalize_url, site_key
+from app.safety import normalize_url, safe_get, site_key
 
 
 def hash_token(token: str) -> str:
@@ -86,11 +86,35 @@ def site_dict(ctx: Ctx, site: sqlite3.Row) -> dict:
     return {
         "domain": site["domain"], "root_url": site["root_url"], "render_mode": site["render_mode"],
         "status": status(ctx, site), "published_at": site["published_at"], "created_at": site["created_at"],
-        "hosted_url": f"{ctx.settings.app_url.rstrip('/')}/s/{site['domain']}/llms.txt",
+        "hosted_url": hosted_url(ctx, site["domain"]),
         "latest_version": {"number": v["number"], "created_at": v["created_at"]} if v else None,
         "last_run": run_dict(run) if run else None,
         "next_check_at": site["next_check_at"], "held_reason": site["held_reason"],
     }
+
+
+def hosted_url(ctx: Ctx, domain: str) -> str:
+    """Where we serve a site's published file; the owner points {site}/llms.txt here (D1)."""
+    return f"{ctx.settings.app_url.rstrip('/')}/s/{domain}/llms.txt"
+
+
+async def check_connection(ctx: Ctx, site: sqlite3.Row) -> dict:
+    """Has the owner done D1's one step? True if {site}/llms.txt serves our current file, by proxy or redirect."""
+    url = f"{site['root_url']}llms.txt"
+    try:
+        got = await safe_get(ctx.client, url, ctx.settings)
+    except Exception:  # noqa: BLE001 — an unreachable site is an answer for the owner, not an error
+        return {"connected": False, "url": url, "status": None, "reason": f"Couldn't reach {url}"}
+    latest = latest_version(ctx, site["id"])
+    same = got.status == 200 and latest is not None and got.text.strip() == latest["content"].strip()
+    connected = same or got.url == hosted_url(ctx, site["domain"])
+    if connected:
+        reason = "Serving the current hosted file"
+    elif got.status == 200:
+        reason = "Found an llms.txt, but it isn't ours (or is out of date)"
+    else:
+        reason = f"No llms.txt at {url} (HTTP {got.status})"
+    return {"connected": connected, "url": url, "status": got.status, "reason": reason}
 
 
 def run_dict(run: sqlite3.Row, full: bool = False) -> dict:

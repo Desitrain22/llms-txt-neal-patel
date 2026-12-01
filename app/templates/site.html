@@ -78,6 +78,7 @@
     <p class="muted" style="margin:0">Draft — <span class="mono">/s/{{ site.domain }}/llms.txt</span> goes live when the owner publishes it{% if owner %} (button above){% endif %}.</p>
   {% endif %}
 </div>
+{% if site.published_at %}{% include "partials/install.html" %}{% endif %}
 {% if editor %}{% include "partials/editor.html" %}{% endif %}
 {% include "partials/llms.html" %}
 {% include "partials/agent_test.html" %}

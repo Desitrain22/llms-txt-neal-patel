@@ -198,6 +198,16 @@ def publish_form(domain: str, request: Request):
     return RedirectResponse(f"/sites/{domain}", status_code=303)
 
 
+@router.post("/sites/{domain:path}/check-connection", response_class=HTMLResponse)
+async def check_connection_partial(domain: str, request: Request):
+    """The install card's button: fetch {site}/llms.txt once and swap in a ✓/✗ line. Read-only, so public."""
+    ctx = ctx_of(request)
+    site = sites.get_site(ctx, domain)
+    if not site:
+        return not_found(request, f"No site '{domain}' is being tracked.")
+    return page(request, "partials/connection.html", result=await sites.check_connection(ctx, site))
+
+
 @router.post("/sites/{domain:path}/agent-test")
 async def agent_test_form(domain: str, request: Request):
     """The owner's "Run agent test" button; the result is stored, so a redirect back shows it."""
