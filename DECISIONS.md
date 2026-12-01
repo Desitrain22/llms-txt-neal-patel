@@ -397,6 +397,12 @@ _Format: decision → why → what we traded off._
   (D1) → how it works (architecture diagram) → key tradeoffs (D2, D4, D6) →
   live demo moments (crawl now, the v1 → vN diff, the agent test) → what
   production would need → Q&A.
+- **Revision (Dec 1): a second, engineering deck.** The talk now leads with an
+  engineering walkthrough (timeline, process, stack, data model, live view,
+  decisions, open issues) built directly in Google Slides from the author's
+  outline, in the same brand. Its screenshots and rendered code blocks live in
+  `docs/pr-assets/docs-eng-deck/` and are embedded by commit-SHA URL. The
+  generated `.pptx` above remains the product pitch.
 
 ## 4. Spec notes (from llmstxt.org v2.1 and the llmstxthub guide)
 
