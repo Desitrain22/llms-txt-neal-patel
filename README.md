@@ -7,7 +7,15 @@ the file and keep it current. The site owner does one thing, once: point `their-
 
 Every design decision and its tradeoff is recorded in [`DECISIONS.md`](DECISIONS.md) (D1–D12).
 
-**Live app:** TBD (added after deploy)
+**Live app:** https://web-production-a315d0da.up.railway.app
+
+Try it in about two minutes:
+1. **Open the demo site's owner view:** [manage link for the demo](https://web-production-a315d0da.up.railway.app/sites/web-production-a315d0da.up.railway.app/demo/acme/manage?token=lxuUqw5CYdcdfwa26YPzyMux_VtqYAJc). This link is shared on purpose, so anyone can drive the demo.
+2. Open the [demo site](https://web-production-a315d0da.up.railway.app/demo/acme/) and click **Advance to next revision**.
+3. Back on the owner view, click **Crawl now**. You'll get v2, with a green/red diff against v1.
+4. Edit a title, drag an item, hide a page, and **Save**. Your edits survive the next crawl.
+5. Live hosted files to look at: [resend.com](https://web-production-a315d0da.up.railway.app/s/resend.com/llms.txt) and [excalidraw.com](https://web-production-a315d0da.up.railway.app/s/excalidraw.com/llms.txt). Excalidraw's site is built entirely in JavaScript and was rendered with Chromium.
+6. Submit your own site on the [home page](https://web-production-a315d0da.up.railway.app/). The API docs are at [/docs](https://web-production-a315d0da.up.railway.app/docs).
 
 ## Features
 
@@ -259,6 +267,22 @@ restart-on-failure and one replica.
 6. **Deploy.** Railway waits for `GET /healthz` to return 200 before routing traffic. To check it works, open the
    URL, go to *Demo site → Generate llms.txt for this site*, submit, **Publish**, and **Check connection** should
    show ✓.
+
+**Same thing from the CLI**, which is how the live app was deployed. With Git Bash on Windows, prefix
+`MSYS_NO_PATHCONV=1`, or `/data` gets rewritten into a Windows path.
+
+```bash
+railway init -n llms-txt-generator
+railway add -s web && railway service link web
+railway volume add -m /data
+railway domain                                   # prints the public URL
+railway variables --set "APP_URL=https://<domain>" --set "DB_PATH=/data/app.db"
+railway up --detach                              # uploads the working tree and builds the Dockerfile
+```
+
+`railway up` deploys whatever is checked out, so run it from a clean `main`. If you want every merge to deploy
+automatically, connect the repo in the Railway dashboard. That gives Railway's GitHub app access to the private
+repo.
 
 If memory is tight, set `RENDER_ENABLED=false`. Chromium is the only large consumer, and it starts only the first
 time a page needs rendering.

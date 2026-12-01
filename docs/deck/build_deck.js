@@ -53,6 +53,7 @@ function titleSlide() {
   txt(s, "llms.txt Generator", { x: M, y: 2.2, w: 11, h: 1.1, fontSize: 54, bold: true, color: PAPER });
   txt(s, "Drop in a URL. Get a curated, hosted llms.txt that keeps itself current.", { x: M, y: 3.45, w: 10, h: 0.6, fontSize: 22, color: "C9CCD1" });
   txt(s, "Presented by Neal Patel", { x: M, y: 5.2, w: 6, h: 0.4, fontSize: 16, color: PAPER });
+  txt(s, "Live: web-production-a315d0da.up.railway.app", { x: M, y: 5.65, w: 8, h: 0.35, fontSize: 13, color: BLUE });
   s.addNotes("Open with the one-line pitch. This talk covers the ambiguities in the prompt, the positions I took, the architecture, a live demo, and what production would need.");
 }
 
@@ -130,10 +131,10 @@ const PLAN = [
   ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
   ["Submit, live progress, hosting", "done"], ["JS render fallback", "done"], ["Diffs + demo site", "done"],
   ["Monitor loop + guard", "done"], ["Owner editor", "done"], ["Agent test", "done"],
-  ["Deploy to Railway", "next"], ["Install + polish", "done"],
+  ["Deploy to Railway", "done"], ["Install + polish", "done"],
 ];
 function planSlide() {
-  const s = content("Shipped as 11 reviewed PRs", "Each PR carries before/after screenshots, a Mermaid code-flow diagram and a deck update, and is merged with a merge commit so the history tells the story.");
+  const s = content("Shipped as 16 reviewed PRs", "Each PR carries before/after screenshots, a Mermaid code-flow diagram and a deck update, and is merged with a merge commit so the history tells the story.");
   PLAN.forEach(([label, state], i) => {
     const col = i < 6 ? 0 : 1, row = i < 6 ? i : i - 6;
     const x = M + col * 6.15, y = 1.5 + row * 0.78;
@@ -236,7 +237,7 @@ function agentSlide() {
     ["How do I log in?", true], ["What does this company do?", true]];
   card(s, M, 1.5, 6.4, 4.7);
   txt(s, "5/6", { x: M + 0.3, y: 1.7, w: 2, h: 0.9, fontSize: 48, bold: true, color: BLUE });
-  txt(s, "questions routable using only the llms.txt", { x: M + 2.1, y: 1.95, w: 4, h: 0.6, fontSize: 14, color: MUTED });
+  txt(s, "example: questions routable using only the llms.txt", { x: M + 2.1, y: 1.95, w: 4, h: 0.6, fontSize: 14, color: MUTED });
   qs.forEach(([q, ok], i) => {
     const y = 2.85 + i * 0.52;
     txt(s, ok ? "✓" : "✗", { x: M + 0.3, y, w: 0.4, h: 0.4, fontSize: 16, bold: true, color: ok ? GREEN : "B42318" });
