@@ -1,0 +1,4 @@
+<div class="row" id="connection">
+  {% if result.connected %}<span class="pill ok">✓ Connected</span>{% else %}<span class="pill failed">✗ Not connected</span>{% endif %}
+  <span class="muted">{{ result.reason }}</span>
+</div>

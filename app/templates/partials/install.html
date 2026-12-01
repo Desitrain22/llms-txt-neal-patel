@@ -1,0 +1,63 @@
+{# D1: the owner's one-time step. `path` is the site's own llms.txt path (a site scoped to /docs/ uses /docs/llms.txt). #}
+{% set path = '/' ~ site.root_url.split('/', 3)[3] ~ 'llms.txt' %}
+<div class="card" id="install">
+  <div class="card-head">
+    <h2>Install on your site</h2>
+    <span class="muted">One step, once: make <span class="mono">{{ site.root_url }}llms.txt</span> serve the hosted file.</span>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab active" type="button" data-tab="vercel">Vercel</button>
+    <button class="tab" type="button" data-tab="netlify">Netlify</button>
+    <button class="tab" type="button" data-tab="cloudflare">Cloudflare</button>
+    <button class="tab" type="button" data-tab="nginx">nginx</button>
+    <button class="tab" type="button" data-tab="static">Any static host</button>
+  </div>
+
+  <div class="panel" data-panel="vercel">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <span class="muted">Add a rewrite to <span class="mono">vercel.json</span>. Vercel proxies the file, so it stays current.</span>
+      <button class="btn small" type="button" data-copy="#snippet-vercel">Copy</button></div>
+    <pre class="raw" id="snippet-vercel">{
+  "rewrites": [
+    { "source": "{{ path }}", "destination": "{{ site.hosted_url }}" }
+  ]
+}</pre>
+  </div>
+
+  <div class="panel" data-panel="netlify" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <span class="muted">Add this line to <span class="mono">_redirects</span>. Status 200 makes Netlify proxy instead of redirect.</span>
+      <button class="btn small" type="button" data-copy="#snippet-netlify">Copy</button></div>
+    <pre class="raw" id="snippet-netlify">{{ path }}  {{ site.hosted_url }}  200</pre>
+  </div>
+
+  <div class="panel" data-panel="cloudflare" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <span class="muted">Rules → Redirect Rules → Create rule, with a custom filter expression.</span>
+      <button class="btn small" type="button" data-copy="#snippet-cloudflare">Copy</button></div>
+    <pre class="raw" id="snippet-cloudflare">When incoming requests match:  (http.request.uri.path eq "{{ path }}")
+Then: Static redirect to {{ site.hosted_url }}  (status 302)</pre>
+  </div>
+
+  <div class="panel" data-panel="nginx" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <span class="muted">Add to your <span class="mono">server { … }</span> block, then reload nginx.</span>
+      <button class="btn small" type="button" data-copy="#snippet-nginx">Copy</button></div>
+    <pre class="raw" id="snippet-nginx">location = {{ path }} {
+    proxy_pass {{ site.hosted_url }};
+    proxy_ssl_server_name on;
+}</pre>
+  </div>
+
+  <div class="panel" data-panel="static" hidden>
+    <p class="muted" style="margin-top:0">No rewrites? Download the file and upload it as <span class="mono">{{ path }}</span>.
+      It won't update automatically: re-upload after each new version, or use one of the rewrites above.</p>
+    <a class="btn small" href="/s/{{ site.domain }}/llms.txt" download="llms.txt">Download llms.txt</a>
+  </div>
+
+  <div class="row" style="margin-top:14px">
+    <button class="btn small" type="button" hx-post="/sites/{{ site.domain }}/check-connection"
+            hx-target="#connection" hx-swap="outerHTML" hx-disabled-elt="this">Check connection</button>
+    <div class="row" id="connection"><span class="muted">Fetches {{ site.root_url }}llms.txt and compares it with ours.</span></div>
+  </div>
+</div>

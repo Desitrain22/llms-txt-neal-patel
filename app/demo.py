@@ -10,6 +10,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
+from app.safety import strip_www
+
 BASE = "/demo/acme"
 REVISIONS = 3
 STATE = {"rev": 1}
@@ -73,6 +75,13 @@ def sitemap(request: Request):
     urls = "".join(f"<url><loc>{origin}{BASE}{path or '/'}</loc></url>" for path in site(STATE["rev"]))
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/'
                     f'sitemap/0.9">{urls}</urlset>', media_type="application/xml")
+
+
+@router.get(f"{BASE}/llms.txt")
+def llms_txt(request: Request):
+    """The demo owner has done D1's one step: /llms.txt redirects to the file we host, so its check shows ✓."""
+    key = strip_www(request.url.hostname or "") + BASE  # the site key create_site gives this demo
+    return RedirectResponse(f"/s/{key}/llms.txt", status_code=302)
 
 
 @router.get(BASE + "/{path:path}", response_class=HTMLResponse)
