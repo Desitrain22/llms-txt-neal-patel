@@ -131,6 +131,15 @@ _Format: decision → why → what we traded off._
   lets anyone rewrite anyone's file. Every ownership check goes through one
   function, `sites.is_owner`, so the flag is a single branch.
 
+- **Revised (Dec 1): publishing is automatic by default.** In use, the review
+  step felt clunky and heavy. A new site is now published as soon as its first
+  version exists, so people can use the hosted file and start new runs right
+  away. The draft-and-Publish flow is still there behind
+  `REVIEW_BEFORE_PUBLISH=true`, for teams that need sign-off. Editing through
+  the manage link is unchanged. Production runs with review off and in open
+  mode (`OWNER_TOKENS=false`), so anyone can start a new crawl (rate limits
+  still apply).
+
 ### D4. Difficult sites: fetch first, render when needed, with a toggle to always render
 - **Decision:** Default mode is **Auto**. Each page is fetched as plain HTML.
   If the result looks like an empty JS shell (very little visible text, few
