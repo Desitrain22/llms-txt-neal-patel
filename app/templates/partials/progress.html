@@ -1,0 +1,14 @@
+<div class="card" id="progress"
+     {% if run.status == 'running' %}hx-get="/sites/{{ domain }}/runs/{{ run.id }}/progress" hx-trigger="every 1.5s" hx-swap="outerHTML"{% endif %}>
+  <div class="card-head">
+    <h2>Live crawl <span class="muted">· run #{{ run.id }} · {{ run.trigger }}</span></h2>
+    <span class="pill {{ 'running' if run.status == 'running' else run.status }}">{{ run.status | replace('_', ' ') }}</span>
+  </div>
+  <div class="progress">
+    <div class="stat"><b>{{ run.pages_found }}</b><span>links found</span></div>
+    <div class="stat"><b>{{ run.pages_fetched }}</b><span>pages fetched live</span></div>
+    <div class="stat"><b>{{ run.pages_rendered }}</b><span>rendered with JS</span></div>
+  </div>
+  {% if run.current_url %}<p class="muted mono" style="margin:0 0 8px">now: {{ run.current_url }}</p>{% endif %}
+  {% if log %}<div class="log">{% for line in log %}<div>{{ line }}</div>{% endfor %}</div>{% endif %}
+</div>

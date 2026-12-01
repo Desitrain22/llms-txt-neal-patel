@@ -128,7 +128,7 @@ function designSlide() {
 // Build status: update as PRs merge. state: "done" | "next" | "todo"
 const PLAN = [
   ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
-  ["Submit, live progress, hosting", "next"], ["JS render fallback", "todo"], ["Diffs + demo site", "todo"],
+  ["Submit, live progress, hosting", "done"], ["JS render fallback", "next"], ["Diffs + demo site", "todo"],
   ["Monitor loop + guard", "todo"], ["Owner editor", "todo"], ["Agent test", "todo"],
   ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
 ];

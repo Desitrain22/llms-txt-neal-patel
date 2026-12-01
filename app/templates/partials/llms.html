@@ -1,0 +1,27 @@
+<div class="card" id="llms">
+  <div class="card-head">
+    <h2>llms.txt <span class="muted">· v{{ version.number }} · {{ version.created_at | ago }}</span></h2>
+    <div class="row">
+      {% if spec_errors %}<span class="pill failed" title="{{ spec_errors | join(' ') }}">spec issues</span>
+      {% else %}<span class="pill ok" title="Matches the llmstxt.org structure">spec valid</span>{% endif %}
+      <button class="btn small" type="button" data-copy="#raw-text">Copy</button>
+      <button class="btn small" type="button" data-download="#raw-text" data-filename="llms.txt">Download</button>
+    </div>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab active" type="button" data-tab="rendered">Rendered</button>
+    <button class="tab" type="button" data-tab="raw">Raw</button>
+  </div>
+  <div class="panel rendered" data-panel="rendered">
+    <h1>{{ doc.name }}</h1>
+    {% if doc.summary %}<blockquote>{{ doc.summary }}</blockquote>{% endif %}
+    {% if doc.details %}<ul class="muted">{% for d in doc.details %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}
+    {% for section in doc.sections %}
+      <h2>{{ section.title }}</h2>
+      <ul>{% for item in section.items %}
+        <li><a href="{{ item.url }}" rel="nofollow noopener" target="_blank">{{ item.title }}</a>{% if item.description %}: <span class="muted">{{ item.description }}</span>{% endif %}</li>
+      {% endfor %}</ul>
+    {% endfor %}
+  </div>
+  <div class="panel" data-panel="raw" hidden><pre class="raw" id="raw-text">{{ version.content }}</pre></div>
+</div>
