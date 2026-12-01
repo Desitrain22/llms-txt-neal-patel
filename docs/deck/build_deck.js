@@ -128,7 +128,7 @@ function designSlide() {
 // Build status: update as PRs merge. state: "done" | "next" | "todo"
 const PLAN = [
   ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
-  ["Submit, live progress, hosting", "done"], ["JS render fallback", "next"], ["Diffs + demo site", "todo"],
+  ["Submit, live progress, hosting", "done"], ["JS render fallback", "done"], ["Diffs + demo site", "next"],
   ["Monitor loop + guard", "todo"], ["Owner editor", "todo"], ["Agent test", "todo"],
   ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
 ];
@@ -171,12 +171,38 @@ function outputSlide() {
   });
 }
 
+function renderSlide() {
+  const s = content("Sites built entirely in JavaScript", "D4. Fetch plain HTML first because it's fast and cheap. Only when a page looks like an empty JS shell (thin text and no links, or an empty #root) do we load it in headless Chromium. An owner can force rendering for every page with the Always toggle. Chromium runs inside our SSRF gate: every sub-request is checked, and images, fonts and media are blocked.");
+  const stats = [["0", "routes with plain HTTP", MUTED], ["20", "routes with Auto rendering", BLUE]];
+  stats.forEach(([n, label, color], i) => {
+    const x = M + i * 3.2;
+    card(s, x, 1.6, 2.95, 2.3, i === 1 ? "EEF3FF" : SOFT);
+    txt(s, n, { x: x + 0.3, y: 1.8, w: 2.4, h: 1.1, fontSize: 60, bold: true, color });
+    txt(s, label, { x: x + 0.3, y: 3.0, w: 2.5, h: 0.7, fontSize: 14, color: MUTED });
+  });
+  txt(s, "excalidraw.com: the homepage HTML is an empty <div id=\"root\">", { x: M, y: 4.15, w: 6.2, h: 0.4, fontSize: 13, color: MUTED });
+  const steps = [
+    ["Fetch HTML", "Fast path: most marketing and docs sites render on the server"],
+    ["Looks empty?", "Thin text and no links, or an empty app root"],
+    ["Render in Chromium", "Shared browser, 2 tabs at a time, sub-requests SSRF-checked"],
+    ["Always toggle", "The owner's override when the check misses"],
+  ];
+  steps.forEach(([h, b], i) => {
+    const y = 1.6 + i * 1.2;
+    badge(s, i + 1, 7.3, y, i === 2 ? BLUE : INK);
+    txt(s, h, { x: 7.95, y: y + 0.02, w: 4.8, h: 0.4, fontSize: 16, bold: true });
+    txt(s, b, { x: 7.95, y: y + 0.45, w: 4.8, h: 0.6, fontSize: 13, color: MUTED });
+  });
+  txt(s, "Respecting robots.txt is non-negotiable: tldraw.com disallows all crawlers, so we index nothing there.", { x: M, y: 6.3, w: 12, h: 0.4, fontSize: 13, color: MUTED });
+}
+
 titleSlide();
 problemSlide();
 ambiguitySlide();
 userSlide();
 designSlide();
 outputSlide();
+renderSlide();
 planSlide();
 
 // Write, then drop ZIP folder entries (some cloud viewers refuse decks that contain them).

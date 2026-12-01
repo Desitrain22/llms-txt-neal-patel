@@ -15,3 +15,12 @@ def test_home_renders(settings):
         r = client.get("/")
         assert r.status_code == 200
         assert "llms.txt Generator" in r.text
+
+
+def test_app_provides_a_lazy_renderer(settings):
+    from app.render import Renderer
+    app = create_app(settings)
+    with TestClient(app):
+        renderer = app.state.ctx.renderer
+        assert isinstance(renderer, Renderer)
+        assert renderer._browser is None  # Chromium only starts when a page actually needs rendering

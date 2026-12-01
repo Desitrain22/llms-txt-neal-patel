@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app import api, db, web
 from app.config import Settings, get_settings
 from app.context import Ctx
+from app.render import Renderer
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -21,9 +22,11 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
     async def lifespan(app: FastAPI):
         conn = db.connect(settings.db_path)
         db.init_db(conn)
+        renderer = Renderer()  # Chromium starts lazily, only if a page needs JS rendering
         async with httpx.AsyncClient(timeout=10.0, transport=transport) as client:
-            app.state.ctx = Ctx(settings=settings, conn=conn, client=client)
+            app.state.ctx = Ctx(settings=settings, conn=conn, client=client, renderer=renderer)
             yield
+        await renderer.close()
         conn.close()
 
     app = FastAPI(title="llms.txt Generator", version="1.0",
