@@ -129,8 +129,8 @@ function designSlide() {
 const PLAN = [
   ["Scaffold, DB, CI, deck", "done"], ["Safety + crawler", "done"], ["Generator + validator", "done"],
   ["Submit, live progress, hosting", "done"], ["JS render fallback", "done"], ["Diffs + demo site", "done"],
-  ["Monitor loop + guard", "done"], ["Owner editor", "done"], ["Agent test", "next"],
-  ["Deploy to Railway", "todo"], ["Install + polish", "todo"],
+  ["Monitor loop + guard", "done"], ["Owner editor", "done"], ["Agent test", "done"],
+  ["Deploy to Railway", "next"], ["Install + polish", "done"],
 ];
 function planSlide() {
   const s = content("Shipped as 11 reviewed PRs", "Each PR carries before/after screenshots, a Mermaid code-flow diagram and a deck update, and is merged with a merge commit so the history tells the story.");
@@ -229,6 +229,53 @@ function monitorSlide() {
   txt(s, "One process, one SQLite file. The schedule lives in the database, so about 20 lines of loop replace a scheduler, a queue and a second service. Railway cron runs as a separate service, and a volume can't be shared between services.\n\nProduction path: Postgres plus a worker pool pulling from a real queue.", { x: 8.2, y: 2.3, w: 4.3, h: 3.6, fontSize: 13, color: INK });
 }
 
+function agentSlide() {
+  const s = content("Beyond the baseline: the agent test", "D7. The spec itself says to test an llms.txt by giving an agent only the file. We made that a feature. Claude gets the file and six utility questions, and must answer each with a URL from the file or null. Scoring is deterministic: the URL must be in the file and load with a 2xx. The model only routes, so the score is repeatable and explainable. It's the only AI call in the product, it runs after each publish, and without a key it's simply hidden. This is Profound's business in miniature: can AI find and use a brand?");
+  const qs = [["How do I create an account?", true], ["Where can I see pricing?", true],
+    ["Where are the docs / API?", true], ["How do I contact sales or support?", false],
+    ["How do I log in?", true], ["What does this company do?", true]];
+  card(s, M, 1.5, 6.4, 4.7);
+  txt(s, "5/6", { x: M + 0.3, y: 1.7, w: 2, h: 0.9, fontSize: 48, bold: true, color: BLUE });
+  txt(s, "questions routable using only the llms.txt", { x: M + 2.1, y: 1.95, w: 4, h: 0.6, fontSize: 14, color: MUTED });
+  qs.forEach(([q, ok], i) => {
+    const y = 2.85 + i * 0.52;
+    txt(s, ok ? "✓" : "✗", { x: M + 0.3, y, w: 0.4, h: 0.4, fontSize: 16, bold: true, color: ok ? GREEN : "B42318" });
+    txt(s, q, { x: M + 0.75, y: y + 0.02, w: 5.4, h: 0.4, fontSize: 14 });
+  });
+  txt(s, "Miss → 'No route found. Add the relevant page to Get started.'", { x: M + 0.3, y: 5.95, w: 6, h: 0.3, fontSize: 11, color: MUTED });
+  const points = [
+    ["The model only routes", "Our code checks that the URL is in the file and loads (2xx)"],
+    ["One call, structured output", "messages.parse → validated JSON; refusals are recorded, never crash"],
+    ["Runs after every publish", "Scores are stored per version, so quality is tracked over time"],
+    ["Optional by design", "No key? The card hides; everything else works"],
+  ];
+  points.forEach(([h, b], i) => {
+    const y = 1.5 + i * 1.2;
+    badge(s, i + 1, 7.4, y, i === 0 ? BLUE : INK);
+    txt(s, h, { x: 8.05, y: y + 0.02, w: 4.7, h: 0.4, fontSize: 16, bold: true });
+    txt(s, b, { x: 8.05, y: y + 0.45, w: 4.7, h: 0.6, fontSize: 13, color: MUTED });
+  });
+}
+
+function installSlide() {
+  const s = content("The owner's only step: one redirect", "D1. LLMs look for yoursite.com/llms.txt, and we can't write to the owner's server. So we host the canonical file and the owner points that path at it, once. The install card gives copy-ready snippets for Vercel, Netlify, Cloudflare and nginx, plus a Check connection button that fetches their /llms.txt live and confirms it serves our current file. After that, every update we publish is live on their domain automatically.");
+  const snippets = [
+    ["Vercel", '{"rewrites": [{"source": "/llms.txt",\n  "destination": "https://<app>/s/acme.com/llms.txt"}]}'],
+    ["Netlify  _redirects", "/llms.txt  https://<app>/s/acme.com/llms.txt  200"],
+    ["nginx", "location = /llms.txt {\n  proxy_pass https://<app>/s/acme.com/llms.txt; }"],
+  ];
+  snippets.forEach(([h, code], i) => {
+    const y = 1.5 + i * 1.55;
+    txt(s, h, { x: M, y, w: 6.5, h: 0.35, fontSize: 14, bold: true });
+    card(s, M, y + 0.4, 6.6, 1.0, "F7F7F8");
+    txt(s, code, { x: M + 0.2, y: y + 0.52, w: 6.3, h: 0.8, fontFace: "Courier New", fontSize: 11 });
+  });
+  card(s, 7.6, 1.5, 5.15, 4.4, "EEF3FF");
+  txt(s, "Check connection", { x: 7.9, y: 1.75, w: 4.6, h: 0.45, fontSize: 18, bold: true });
+  txt(s, "✓ Serving the current hosted file", { x: 7.9, y: 2.35, w: 4.6, h: 0.4, fontSize: 15, bold: true, color: GREEN });
+  txt(s, "We fetch https://acme.com/llms.txt live. It counts as connected if it matches our latest version or redirects to our hosted URL.\n\nProduction would add ownership verification (a DNS TXT record) and zero-touch CDN integrations.", { x: 7.9, y: 2.9, w: 4.6, h: 2.8, fontSize: 13, color: INK });
+}
+
 function renderSlide() {
   const s = content("Sites built entirely in JavaScript", "D4. Fetch plain HTML first because it's fast and cheap. Only when a page looks like an empty JS shell (thin text and no links, or an empty #root) do we load it in headless Chromium. An owner can force rendering for every page with the Always toggle. Chromium runs inside our SSRF gate: every sub-request is checked, and images, fonts and media are blocked.");
   const stats = [["0", "routes with plain HTTP", MUTED], ["20", "routes with Auto rendering", BLUE]];
@@ -263,15 +310,22 @@ outputSlide();
 renderSlide();
 diffSlide();
 monitorSlide();
+agentSlide();
+installSlide();
 planSlide();
 
 // Write, then drop ZIP folder entries (some cloud viewers refuse decks that contain them).
 const OUT = __dirname + "/llms-txt-deck.pptx";
 pres.write({ outputType: "nodebuffer" }).then(async (buf) => {
   const JSZip = require("jszip");
-  const zip = await JSZip.loadAsync(buf);
-  Object.keys(zip.files).filter((n) => zip.files[n].dir).forEach((n) => zip.remove(n));
-  const out = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  const src = await JSZip.loadAsync(buf);
+  // Copy only file entries into a fresh archive. (zip.remove() on a folder is recursive: it emptied the deck once.)
+  const clean = new JSZip();
+  for (const [name, entry] of Object.entries(src.files)) {
+    if (!entry.dir) clean.file(name, await entry.async("nodebuffer"), { createFolders: false });
+  }
+  if (!clean.file("ppt/presentation.xml")) throw new Error("deck is missing ppt/presentation.xml");
+  const out = await clean.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
   require("fs").writeFileSync(OUT, out);
-  console.log("wrote", OUT);
+  console.log("wrote", OUT, Object.keys(clean.files).length, "entries");
 });
