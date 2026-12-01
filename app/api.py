@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import db, sites
 from app.context import Ctx
-from app.models import Doc
+from app.models import Doc, Override
 from app.monitor import AlreadyRunning, start_check
 from app.safety import UnsafeURL, check_host, normalize_url
 
@@ -224,6 +224,59 @@ def accept(domain: str, run_id: int, request: Request):
     except sites.NotFound as e:
         raise ApiError(404, "not_found", str(e)) from e
     return {"version": number}
+
+
+class OverrideIn(BaseModel):
+    url: str
+    title: str | None = None
+    description: str | None = None
+    section: str | None = None
+    hidden: bool = False
+    position: int | None = None
+
+
+class OverridesIn(BaseModel):
+    overrides: list[OverrideIn] = []
+    name: str | None = None
+    summary: str | None = None
+
+
+def save_edits(request: Request, site, body: OverridesIn) -> dict:
+    """Shared by the API and the editor page: replace the owner's edits and regenerate."""
+    try:
+        number = sites.save_overrides(ctx_of(request), site, [Override(**o.model_dump()) for o in body.overrides],
+                                      body.name, body.summary)
+    except sites.NotFound as e:
+        raise ApiError(409, "no_crawl", str(e)) from e
+    return {"version": number}
+
+
+@router.put("/sites/{domain:path}/overrides")
+def put_overrides(domain: str, body: OverridesIn, request: Request):
+    """Replace the owner's edits (rename / describe / move / hide / reorder) and regenerate. Needs the token."""
+    return save_edits(request, require_owner(request, domain), body)
+
+
+@router.get("/sites/{domain:path}/overrides")
+def get_overrides(domain: str, request: Request):
+    site = require_owner(request, domain)
+    rows = sites.load_overrides(ctx_of(request), site["id"])
+    return {"name": site["name_override"], "summary": site["summary_override"],
+            "overrides": [o.to_dict() for o in rows]}
+
+
+class SettingsIn(BaseModel):
+    render_mode: Literal["auto", "always"] | None = None
+
+
+@router.patch("/sites/{domain:path}")
+def patch_site(domain: str, body: SettingsIn, request: Request):
+    """Per-site settings. Today: the 'Render JavaScript: Auto / Always' toggle (D4)."""
+    ctx = ctx_of(request)
+    site = require_owner(request, domain)
+    if body.render_mode:
+        db.ex(ctx.conn, "UPDATE sites SET render_mode=? WHERE id=?", body.render_mode, site["id"])
+    return sites.site_dict(ctx, sites.get_site(ctx, domain))
 
 
 @router.post("/sites/{domain:path}/publish")

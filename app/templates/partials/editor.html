@@ -1,0 +1,57 @@
+<div class="card" id="editor" data-save="/sites/{{ site.domain }}/manage/save">
+  <div class="card-head">
+    <h2>Edit the file <span class="muted">· your edits survive every re-crawl</span></h2>
+    <div class="row">
+      <span class="muted" id="save-status" role="status"></span>
+      <button class="btn primary" type="button" id="save-btn">Save changes</button>
+    </div>
+  </div>
+
+  <div class="grid2" style="margin-bottom:14px">
+    <label class="field">Name (H1)
+      <input type="text" id="ed-name" value="{{ editor.name }}" data-generated="{{ editor.generated_name }}"></label>
+    <label class="field">Summary (blockquote)
+      <input type="text" id="ed-summary" value="{{ editor.summary }}" data-generated="{{ editor.generated_summary }}"></label>
+  </div>
+  <p class="muted" style="margin:0 0 10px">Drag to reorder or move between sections. Edit titles and descriptions inline. Only what you change is saved as an override; everything else keeps updating from the site.</p>
+
+  {% for s in editor.sections %}
+  <div class="ed-section">
+    <h3>{{ s.title }}</h3>
+    <ul class="ed-list" data-section="{{ s.title }}">
+      {% for it in s['items'] %}
+      <li class="ed-item" data-url="{{ it.url }}" data-gen-title="{{ it.generated.title }}"
+          data-gen-desc="{{ it.generated.description }}" data-gen-section="{{ it.generated.section }}">
+        <span class="handle" title="Drag to reorder">⋮⋮</span>
+        <div class="ed-fields">
+          <input type="text" class="ed-title" value="{{ it.title }}" aria-label="Title">
+          <input type="text" class="ed-desc" value="{{ it.description }}" aria-label="Description">
+          <a class="mono muted ed-url" href="{{ it.url }}" target="_blank" rel="nofollow noopener">{{ it.url }}</a>
+        </div>
+        <div class="ed-actions">
+          {% if it.new %}<span class="chip add" title="Appeared in the latest crawl">new</span>{% endif %}
+          <label class="muted"><input type="checkbox" class="ed-hide"> hide</label>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+
+  {% if editor.hidden %}
+  <div class="ed-section"><h3>Hidden</h3>
+    <ul class="ed-hidden">{% for h in editor.hidden %}
+      <li class="ed-item" data-url="{{ h.url }}"><span class="handle"></span>
+        <div class="ed-fields"><b>{{ h.title }}</b> <span class="mono muted">{{ h.url }}</span></div>
+        <div class="ed-actions"><label class="muted"><input type="checkbox" class="ed-keep-hidden" checked> hidden</label></div>
+      </li>{% endfor %}</ul></div>
+  {% endif %}
+
+  {% if editor.missing %}
+  <div class="ed-section"><h3>Edits for pages not in the last crawl</h3>
+    <p class="muted">Kept, not deleted: a crawl cut short shouldn't wipe your work. They apply again if the page comes back.</p>
+    <ul>{% for m in editor.missing %}<li class="mono muted">{{ m.url }}</li>{% endfor %}</ul></div>
+  {% endif %}
+</div>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script src="/static/editor.js"></script>
