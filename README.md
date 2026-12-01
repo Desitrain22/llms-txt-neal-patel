@@ -10,7 +10,7 @@ Every design decision and its tradeoff is recorded in [`DECISIONS.md`](DECISIONS
 **Live app:** https://web-production-a315d0da.up.railway.app
 
 Try it in about two minutes:
-1. **Open the demo site's owner view:** [manage link for the demo](https://web-production-a315d0da.up.railway.app/sites/web-production-a315d0da.up.railway.app/demo/acme/manage?token=lxuUqw5CYdcdfwa26YPzyMux_VtqYAJc). This link is shared on purpose, so anyone can drive the demo.
+1. **Open the demo site's owner view:** [demo owner view](https://web-production-a315d0da.up.railway.app/sites/web-production-a315d0da.up.railway.app/demo/acme/manage). The live app runs in open mode (`OWNER_TOKENS=false`), so no manage link is needed.
 2. Open the [demo site](https://web-production-a315d0da.up.railway.app/demo/acme/) and click **Advance to next revision**.
 3. Back on the owner view, click **Crawl now**. You'll get v2, with a green/red diff against v1.
 4. Edit a title, drag an item, hide a page, and **Save**. Your edits survive the next crawl.
