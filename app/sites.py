@@ -7,7 +7,8 @@ from datetime import datetime, timedelta, timezone
 
 from app import db
 from app.context import Ctx
-from app.models import Override
+from app.diff import line_diff, page_diff, summarize
+from app.models import Doc, Override
 from app.safety import normalize_url, site_key
 
 
@@ -102,3 +103,40 @@ def run_dict(run: sqlite3.Row, full: bool = False) -> dict:
 
 def list_sites(ctx: Ctx) -> list[dict]:
     return [site_dict(ctx, s) for s in db.q(ctx.conn, "SELECT * FROM sites ORDER BY created_at DESC")]
+
+
+class NotFound(LookupError):
+    """A site/version the caller asked for doesn't exist (the API turns this into a 404)."""
+
+
+def version_row(ctx: Ctx, site_id: int, number: int) -> sqlite3.Row | None:
+    return db.q1(ctx.conn, "SELECT * FROM versions WHERE site_id=? AND number=?", site_id, number)
+
+
+def diff_versions(ctx: Ctx, site: sqlite3.Row, frm: str | int = "previous", to: str | int = "latest") -> dict:
+    """Compare two versions. frm: 'previous' | 'original' | number; to: 'latest' | number (D10: v1 is the baseline)."""
+    latest = latest_version(ctx, site["id"])
+    if not latest:
+        raise NotFound("This site has no versions yet.")
+    to_n = latest["number"] if str(to) in ("latest", "") else int(to)
+    from_n = {"previous": to_n - 1, "": to_n - 1, "original": 1}.get(str(frm))
+    from_n = int(frm) if from_n is None else from_n
+    new = version_row(ctx, site["id"], to_n)
+    if new is None:
+        raise NotFound(f"No version {to_n}.")
+    old = version_row(ctx, site["id"], from_n) if 1 <= from_n < to_n else None
+    old_doc = Doc.from_dict(db.loads(old["items"])) if old else None
+    pages = page_diff(old_doc, Doc.from_dict(db.loads(new["items"])))
+    return {"from_version": old["number"] if old else None, "to_version": to_n,
+            "summary": summarize(pages), "pages": pages,
+            "hunks": line_diff(old["content"] if old else "", new["content"])}
+
+
+def add_version(ctx: Ctx, site_id: int, doc: Doc, content: str, run_id: int | None) -> int:
+    """Store version N+1 with its page-level changes against version N (or all-added for v1)."""
+    latest = latest_version(ctx, site_id)
+    prev_doc = Doc.from_dict(db.loads(latest["items"])) if latest else None
+    number = latest["number"] + 1 if latest else 1
+    return db.ex(ctx.conn, "INSERT INTO versions(site_id, number, content, items, changes, run_id, created_at) "
+                 "VALUES (?,?,?,?,?,?,?)", site_id, number, content, db.dumps(doc.to_dict()),
+                 db.dumps(page_diff(prev_doc, doc)), run_id, db.now_iso())

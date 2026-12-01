@@ -1,0 +1,57 @@
+{% set d = changes.diff %}
+<div class="card" id="changes">
+  <div class="card-head">
+    <h2>Changes <span class="muted">· {% if d.from_version %}v{{ d.from_version }} → v{{ d.to_version }}{% else %}v{{ d.to_version }} (baseline){% endif %}</span></h2>
+    <div class="row">
+      <button class="btn small {{ 'primary' if changes.mode == 'previous' }}" type="button"
+              hx-get="/sites/{{ changes.domain }}/diff?from=previous&to={{ d.to_version }}" hx-target="#changes" hx-swap="outerHTML">vs previous</button>
+      <button class="btn small {{ 'primary' if changes.mode == 'original' }}" type="button"
+              hx-get="/sites/{{ changes.domain }}/diff?from=original&to={{ d.to_version }}" hx-target="#changes" hx-swap="outerHTML">vs original v1</button>
+      <form class="row" hx-get="/sites/{{ changes.domain }}/diff" hx-target="#changes" hx-swap="outerHTML" hx-trigger="change" style="gap:6px">
+        <select name="from" aria-label="Compare from">{% for n in changes.numbers %}<option value="{{ n }}" {{ 'selected' if n == d.from_version }}>v{{ n }}</option>{% endfor %}</select>
+        <span class="muted">→</span>
+        <select name="to" aria-label="Compare to">{% for n in changes.numbers %}<option value="{{ n }}" {{ 'selected' if n == d.to_version }}>v{{ n }}</option>{% endfor %}</select>
+      </form>
+    </div>
+  </div>
+
+  <div class="chips" style="margin-bottom:12px">
+    {% if d.summary.added %}<span class="chip add">+{{ d.summary.added }} page{{ 's' if d.summary.added != 1 }}</span>{% endif %}
+    {% if d.summary.removed %}<span class="chip del">−{{ d.summary.removed }} page{{ 's' if d.summary.removed != 1 }}</span>{% endif %}
+    {% if d.summary.changed %}<span class="chip chg">{{ d.summary.changed }} changed</span>{% endif %}
+    {% if not (d.summary.added or d.summary.removed or d.summary.changed) %}<span class="chip">no changes</span>{% endif %}
+  </div>
+
+  {% if d.from_version is none %}
+    <p class="muted">v{{ d.to_version }} is the baseline from the first crawl. Every later sweep can be compared against it.</p>
+  {% elif d.pages %}
+  <div class="table-wrap" style="margin-bottom:14px"><table>
+    <thead><tr><th>Change</th><th>Section</th><th>Page</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for c in d.pages %}
+      <tr>
+        <td><span class="chip {{ {'added':'add','removed':'del'}.get(c.change, 'chg') }}">{{ c.change }}</span></td>
+        <td class="muted">{{ c.section or '—' }}</td>
+        <td>{% if c.url %}<a href="{{ c.url }}" target="_blank" rel="nofollow noopener">{{ (c.after or c.before).title }}</a>{% else %}site {{ c.field }}{% endif %}</td>
+        <td class="muted">
+          {% if c.change == 'moved' %}{{ c.before.section }} → {{ c.after.section }}
+          {% elif c.change in ('changed', 'site') %}
+            {% if c.change == 'site' %}<del>{{ c.before }}</del> → {{ c.after }}
+            {% else %}{% for k in ('title', 'description') %}{% if c.before[k] != c.after[k] %}<div><b>{{ k }}:</b> <del>{{ c.before[k] }}</del> → {{ c.after[k] }}</div>{% endif %}{% endfor %}{% endif %}
+          {% else %}{{ (c.after or c.before).description }}{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+
+  {% if d.hunks %}
+  <div class="diff">
+    {% for h in d.hunks %}
+      {% if not loop.first %}<div class="gap">⋯ unchanged lines</div>{% endif %}
+      {% for l in h.lines %}<div class="ln {{ 'add' if l.op == '+' else 'del' if l.op == '-' else '' }}"><span class="no">{{ l.old_no or '' }}</span><span class="no">{{ l.new_no or '' }}</span><span class="op">{{ l.op }}</span><span>{{ l.text }}</span></div>{% endfor %}
+    {% endfor %}
+  </div>
+  {% elif d.from_version %}<p class="muted">The files are identical.</p>{% endif %}
+</div>

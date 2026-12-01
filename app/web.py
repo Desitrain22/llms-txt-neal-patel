@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import db, sites
 from app.api import ApiError, ctx_of, submit, token_from_request, validate_target
+from app.diff import summarize
 from app.generator import validate
 from app.models import Doc
 
@@ -75,7 +76,28 @@ def site_context(request: Request, domain: str) -> dict | None:
         "spec_errors": validate(version["content"]) if version else [],
         "owner": sites.verify_token(site, token), "token": token,
         "runs": db.q(ctx.conn, "SELECT * FROM runs WHERE site_id=? ORDER BY id DESC LIMIT 20", site["id"]),
+        "changes": diff_context(request, site) if version else None,
+        "versions_by_id": version_summaries(request, site["id"]),
     }
+
+
+def diff_context(request: Request, site, frm: str = "previous", to: str = "latest") -> dict | None:
+    """The diff card's data: the comparison itself plus the version numbers for the pickers."""
+    ctx = ctx_of(request)
+    try:
+        diff = sites.diff_versions(ctx, site, frm, to)
+    except (sites.NotFound, ValueError):
+        return None
+    numbers = [r["number"] for r in db.q(ctx.conn, "SELECT number FROM versions WHERE site_id=? ORDER BY number DESC",
+                                         site["id"])]
+    mode = "original" if frm == "original" else "previous" if frm == "previous" else "custom"
+    return {"diff": diff, "numbers": numbers, "mode": mode, "domain": site["domain"]}
+
+
+def version_summaries(request: Request, site_id: int) -> dict[int, dict]:
+    """version id → {number, summary} for the sweep timeline's change chips."""
+    rows = db.q(ctx_of(request).conn, "SELECT id, number, changes FROM versions WHERE site_id=?", site_id)
+    return {r["id"]: {"number": r["number"], "summary": summarize(db.loads(r["changes"]) or [])} for r in rows}
 
 
 def with_cookie(response: Response, domain: str, token: str | None) -> Response:
@@ -95,6 +117,16 @@ def run_progress(domain: str, run_id: int, request: Request):
     if run["status"] != "running":
         response.headers["HX-Refresh"] = "true"  # the run is done: reload to show the result
     return response
+
+
+@router.get("/sites/{domain:path}/diff", response_class=HTMLResponse)
+def diff_partial(domain: str, request: Request):
+    site = sites.get_site(ctx_of(request), domain)
+    data = diff_context(request, site, request.query_params.get("from", "previous"),
+                        request.query_params.get("to", "latest")) if site else None
+    if data is None:
+        return HTMLResponse('<div class="card" id="changes"><p class="muted">No such versions.</p></div>')
+    return page(request, "partials/diff.html", changes=data)
 
 
 @router.post("/sites/{domain:path}/publish")

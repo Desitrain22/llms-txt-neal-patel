@@ -3,7 +3,7 @@ import asyncio
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -144,6 +144,21 @@ def list_versions(domain: str, request: Request):
     rows = db.q(ctx.conn, "SELECT number, created_at, run_id FROM versions WHERE site_id=? ORDER BY number DESC",
                 site["id"])
     return {"versions": [dict(r) for r in rows]}
+
+
+@router.get("/sites/{domain:path}/diff")
+def get_diff(domain: str, request: Request, frm: str = Query("previous", alias="from"), to: str = "latest"):
+    """Deltas between two versions: line hunks (green/red) + page-level changes + a summary.
+    `from` = previous | original | N, `to` = latest | N."""
+    ctx = ctx_of(request)
+    site = require_site(ctx, domain)
+    try:
+        return sites.diff_versions(ctx, site, frm, to)
+    except sites.NotFound as e:
+        raise ApiError(404, "not_found", str(e)) from e
+    except ValueError as e:
+        raise ApiError(422, "bad_request", "`from` and `to` must be version numbers, 'previous', 'original' "
+                                           "or 'latest'.") from e
 
 
 @router.post("/sites/{domain:path}/publish")

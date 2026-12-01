@@ -118,3 +118,12 @@ def test_validate_flags_bad_structure():
 def test_changelog_entries_are_long_tail_even_if_they_mention_api():
     assert classify(pg("/changelog/account-usage-api", text="Account Usage API")) == "Optional"
     assert classify(pg("/changelog")) == "Resources"
+
+
+def test_classify_ignores_the_scope_prefix():
+    assert classify(pg("/demo/acme/docs/api"), prefix="/demo/acme/") == "Docs & API"
+    assert classify(pg("/demo/acme/about"), prefix="/demo/acme/") == "Company"
+    scoped = crawl_result([pg("/demo/acme/legal/terms", "Terms"), pg("/demo/acme/pricing", "Pricing")],
+                          root_url="https://acme.test/demo/acme/")
+    sections = {s.title for s in build_doc(scoped).sections}
+    assert sections == {"Get started", "Optional"}

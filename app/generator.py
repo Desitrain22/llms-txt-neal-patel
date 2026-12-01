@@ -41,14 +41,17 @@ def one_line(text: str | None) -> str:
     return _WS.sub(" ", text or "").strip()
 
 
-def segments(url: str) -> list[str]:
+def segments(url: str, prefix: str = "/") -> list[str]:
+    """Path segments below the site's scope (so /demo/acme/docs → ['docs'] when the site is /demo/acme/)."""
     path = urlsplit(url).path.lower()
+    if prefix != "/" and path.startswith(prefix.lower()):
+        path = path[len(prefix):]
     return [re.sub(r"\.(html?|php|aspx?)$", "", s) for s in path.split("/") if s]
 
 
-def classify(page: Page) -> str | None:
+def classify(page: Page, prefix: str = "/") -> str | None:
     """The section a page belongs in, or None if no rule matches (the caller decides Pages vs Optional)."""
-    segs = segments(page.url)
+    segs = segments(page.url, prefix)
     if len(segs) >= 2 and segs[0] in POST_PARENTS:
         return OPTIONAL  # an individual post/article: long tail
     text = one_line(page.link_text).lower()
@@ -97,6 +100,7 @@ def escape_url(url: str) -> str:
 def build_doc(crawl: CrawlResult, overrides: list[Override] | tuple = (), name: str | None = None,
               summary: str | None = None) -> Doc:
     by_url = {o.url: o for o in overrides}
+    prefix = urlsplit(crawl.root_url).path or "/"
     raw_name = re.sub(r"(^|\n)\s*#+\s*", " ", name or crawl.site_name or crawl.domain)  # no smuggled headings
     site_name = one_line(raw_name) or crawl.domain
     grouped: dict[str, list[tuple[int | None, float, Item]]] = {s: [] for s in ORDER}
@@ -106,7 +110,7 @@ def build_doc(crawl: CrawlResult, overrides: list[Override] | tuple = (), name: 
         o = by_url.get(page.url)
         if o and o.hidden:
             continue
-        section = (o.section if o and o.section in ORDER else None) or classify(page)
+        section = (o.section if o and o.section in ORDER else None) or classify(page, prefix)
         item = Item(url=page.url,
                     title=one_line(o.title) if o and o.title else clean_title(page, site_name),
                     description=truncate(o.description) if o and o.description else describe(page, section or PAGES))
