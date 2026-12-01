@@ -194,3 +194,25 @@ def test_web_crawl_now_button_and_held_accept(tmp_path):
         run_id = c.get("/api/sites/acme.test/runs").json()["runs"][0]["id"]
         assert c.post(f"/sites/acme.test/runs/{run_id}/accept", follow_redirects=False).status_code == 303
         assert c.get("/api/sites/acme.test").json()["latest_version"]["number"] == 2
+
+
+def test_actions_on_an_untracked_site_say_not_found(tmp_path):
+    with client_for(tmp_path) as c:
+        for path in ("/sites/gone.test/crawl", "/sites/gone.test/publish", "/sites/gone.test/runs/1/accept"):
+            r = c.post(path, follow_redirects=False)
+            assert r.status_code == 404 and "being tracked" in r.text, path
+
+
+def test_baseline_changes_card_shows_summary_not_every_line(tmp_path):
+    with client_for(tmp_path) as c:
+        c.post("/api/sites", json={"url": "acme.test"})
+        wait_for_run(c, "acme.test")
+        partial = c.get("/sites/acme.test/diff?to=1").text
+        assert "baseline" in partial and 'class="ln add"' not in partial
+
+
+def test_web_submit_form_is_rate_limited_too(tmp_path):
+    with client_for(tmp_path, submit_limit_per_hour=1) as c:
+        assert c.post("/submit", data={"url": "a.test"}, follow_redirects=False).status_code == 303
+        r = c.post("/submit", data={"url": "b.test"}, follow_redirects=False)
+        assert r.status_code == 429 and "Too many sites" in r.text

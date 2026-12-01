@@ -46,7 +46,7 @@
   </table></div>
   {% endif %}
 
-  {% if d.hunks %}
+  {% if d.hunks and d.from_version %}
   <div class="diff">
     {% for h in d.hunks %}
       {% if not loop.first %}<div class="gap">⋯ unchanged lines</div>{% endif %}
